@@ -1597,7 +1597,7 @@ def _show_amazonmusic_oauth_dialog(oauth_url: str, application_name: str) -> str
 
     customtkinter.CTkButton(
         btn_row2, text="Confirm", width=100, command=_confirm,
-        fg_color=BUTTON_COLOR, hover_color=LINK_COLOR,
+        fg_color=BUTTON_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR,
     ).pack(side="right", padx=(8, 0))
     customtkinter.CTkButton(
         btn_row2, text="Cancel", width=100, command=_cancel,
@@ -6188,7 +6188,7 @@ def _update_results_header_context(full_title):
         if '_content_type_badge' in globals() and _content_type_badge and _content_type_badge.winfo_exists():
             _content_type_badge.pack_forget()
         if 'results_label' in globals() and results_label and results_label.winfo_exists():
-            results_label.configure(text="RESULTS")
+            results_label.configure(text="Results")
         return
     type_str = None
     rest = full_title
@@ -7873,7 +7873,7 @@ try:
     print("[Patch] Patched CTkEntry._draw method.")
 
     # Global cursor patching for platform consistency
-    from customtkinter import CTkButton, CTkCheckBox, CTkSlider, CTkSwitch, CTkComboBox
+    from customtkinter import CTkButton, CTkCheckBox, CTkSlider, CTkSwitch, CTkComboBox, CTkRadioButton
 
     def patch_widget_cursor(cls, cursor_val):
         original_init = cls.__init__
@@ -9755,7 +9755,7 @@ def show_shortcuts_popup(parent=None):
                     k_label = customtkinter.CTkLabel(k_frame, text=part, font=("Segoe UI", 10, "bold"), padx=6)
                     k_label.pack()
 
-    close_button = customtkinter.CTkButton(container, text="Close", command=lambda: _destroy_dialog(dialog), width=120, fg_color=UI_ELEMENT_BG_COLOR, hover_color=LINK_COLOR)
+    close_button = customtkinter.CTkButton(container, text="Close", command=lambda: _destroy_dialog(dialog), width=120, fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR)
     close_button.pack(pady=(15, 0))
     
     # Auto-focus the close button so Enter/Space closes the popup immediately
@@ -9802,9 +9802,9 @@ def show_centered_confirm(title, message, parent=None):
     message_label.pack(pady=(20, 10), padx=20, expand=True, fill="both")
     btn_frame = customtkinter.CTkFrame(dialog, fg_color="transparent")
     btn_frame.pack(pady=(0, 20))
-    yes_btn = customtkinter.CTkButton(btn_frame, text="Yes", command=on_yes, width=100, fg_color=UI_ELEMENT_BG_COLOR, hover_color=LINK_COLOR)
+    yes_btn = customtkinter.CTkButton(btn_frame, text="Yes", command=on_yes, width=100, fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR)
     yes_btn.pack(side="left", padx=(0, 10))
-    no_btn = customtkinter.CTkButton(btn_frame, text="No", command=on_no, width=100, fg_color=UI_ELEMENT_BG_COLOR, hover_color=LINK_COLOR)
+    no_btn = customtkinter.CTkButton(btn_frame, text="No", command=on_no, width=100, fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR)
     no_btn.pack(side="left")
     yes_btn.focus_set()
     dialog.bind("<Return>", lambda e: on_yes())
@@ -11411,7 +11411,7 @@ def set_ui_state_searching(is_searching):
                 if is_searching:
                     search_button.configure(text="Stop", command=stop_search, state="normal", fg_color=STOP_BUTTON_COLOR if 'STOP_BUTTON_COLOR' in globals() else UI_ELEMENT_BG_COLOR)
                 else: 
-                    search_button.configure(text="Search", command=start_search, state=state, fg_color=UI_ELEMENT_BG_COLOR)
+                    search_button.configure(text="Search", command=start_search, state=state, fg_color=PRIMARY_ACTION_COLOR)
             if 'search_download_button' in globals() and search_download_button and search_download_button.winfo_exists():
                 # Note: search_download_button is normally disabled until a search result is selected.
                 # During search, we keep it as "Download" and disabled.
@@ -17458,7 +17458,7 @@ def _create_credential_tab_content(platform_name, tab_frame):
 
             btn_wvd = customtkinter.CTkButton(
                 grid_parent, text="Browse", width=100, height=30, command=_browse_amazon_wvd,
-                fg_color=BUTTON_COLOR, hover_color=LINK_COLOR, border_width=0,
+                fg_color=BUTTON_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR, border_width=0,
             )
             btn_wvd.grid(row=ar, column=2, sticky="ne", padx=(5, 5), pady=(9, 5))
             _wvd_tip = "Path to your .wvd Widevine device file (required for downloads)."
@@ -18859,7 +18859,7 @@ def _create_credential_tab_content(platform_name, tab_frame):
             # See demo button (Top Right)
             qobuz_see_demo_btn = customtkinter.CTkButton(
                 help_frame, text="See demo", width=80, height=26, font=("Segoe UI", 11),
-                fg_color=BUTTON_COLOR, hover_color=LINK_COLOR,
+                fg_color=BUTTON_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR,
                 command=lambda: _open_url("https://youtu.be/sCuiyq-Sgo4")
             )
 
@@ -19139,7 +19139,7 @@ def _create_credential_tab_content(platform_name, tab_frame):
 
             demo_btn = customtkinter.CTkButton(
                 help_frame, text="See demo", width=80, height=26, font=("Segoe UI", 11),
-                fg_color=BUTTON_COLOR, hover_color=LINK_COLOR,
+                fg_color=BUTTON_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR,
                 command=lambda: _open_url("https://youtu.be/54DHt7q7HmU"),
             )
             demo_btn.place(relx=1.0, y=20, anchor="ne", x=-15)
@@ -20557,12 +20557,12 @@ if __name__ == "__main__":
         browse_urls_button = customtkinter.CTkButton(
             url_entry, text="...", width=26, height=22,
             command=browse_urls_file,
-            fg_color=UI_ELEMENT_BG_COLOR, hover_color=LINK_COLOR,
+            fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR,
             corner_radius=4, font=("Segoe UI", 12),
         )
         browse_urls_button.place(relx=1.0, rely=0.5, anchor="e", x=-6)
-        clear_url_button = customtkinter.CTkButton(url_frame, text="Clear", width=100, height=30, command=clear_url_entry, fg_color=UI_ELEMENT_BG_COLOR, hover_color=LINK_COLOR); clear_url_button.grid(row=0, column=2, sticky="e", padx=5)
-        download_button = customtkinter.CTkButton(url_frame, text="Download", width=100, height=30, command=start_download_thread, fg_color=UI_ELEMENT_BG_COLOR, hover_color=LINK_COLOR, state="disabled"); download_button.grid(row=0, column=3, sticky="e", padx=5)
+        clear_url_button = customtkinter.CTkButton(url_frame, text="Clear", width=100, height=30, command=clear_url_entry, fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR); clear_url_button.grid(row=0, column=2, sticky="e", padx=5)
+        download_button = customtkinter.CTkButton(url_frame, text="Download", width=100, height=30, command=start_download_thread, fg_color=PRIMARY_ACTION_COLOR, hover_color=LINK_COLOR, state="disabled"); download_button.grid(row=0, column=3, sticky="e", padx=5)
         path_frame = customtkinter.CTkFrame(download_tab, fg_color="transparent"); path_frame.grid(row=1, column=0, columnspan=4, sticky="ew", padx=10, pady=5); path_frame.grid_columnconfigure(1, weight=1)
         path_label = customtkinter.CTkLabel(path_frame, text="Output Path"); path_label.grid(row=0, column=0, sticky="w", padx=5)
         path_var_main = tkinter.StringVar(value=current_settings.get("globals", {}).get("general", {}).get("output_path", DEFAULT_SETTINGS["globals"]["general"]["output_path"]))
@@ -20572,10 +20572,10 @@ if __name__ == "__main__":
         path_entry.bind("<Control-c>", _handle_ctrl_c_copy); path_entry.bind("<Control-C>", _handle_ctrl_c_copy)
         path_entry.bind("<FocusIn>", lambda e, w=path_entry: handle_focus_in(w))
         path_entry.bind("<FocusOut>", lambda e, w=path_entry: handle_focus_out(w))
-        path_button = customtkinter.CTkButton(path_frame, text="Browse", width=100, height=30, command=lambda: browse_output_path(path_var_main), fg_color=UI_ELEMENT_BG_COLOR, hover_color=LINK_COLOR); path_button.grid(row=0, column=2, sticky="e", padx=5)
-        open_path_button = customtkinter.CTkButton(path_frame, text="Open", width=100, height=30, command=open_download_path, fg_color=UI_ELEMENT_BG_COLOR, hover_color=LINK_COLOR); open_path_button.grid(row=0, column=3, sticky="e", padx=5)
+        path_button = customtkinter.CTkButton(path_frame, text="Browse", width=100, height=30, command=lambda: browse_output_path(path_var_main), fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR); path_button.grid(row=0, column=2, sticky="e", padx=5)
+        open_path_button = customtkinter.CTkButton(path_frame, text="Open", width=100, height=30, command=open_download_path, fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR); open_path_button.grid(row=0, column=3, sticky="e", padx=5)
         output_frame = customtkinter.CTkFrame(download_tab, fg_color="transparent"); output_frame.grid(row=2, column=0, columnspan=4, sticky="nsew", padx=15, pady=(15, 15)); output_frame.grid_rowconfigure(1, weight=1); output_frame.grid_columnconfigure(0, weight=1)
-        output_label = customtkinter.CTkLabel(output_frame, text="OUTPUT", text_color=GRAY_TEXT_COLOR, font=("Segoe UI", 11)); output_label.grid(row=0, column=0, sticky="w", pady=(0, 3)) 
+        output_label = customtkinter.CTkLabel(output_frame, text="Output", text_color=GRAY_TEXT_COLOR, font=("Segoe UI", 11)); output_label.grid(row=0, column=0, sticky="w", pady=(0, 3)) 
         textbox_container = customtkinter.CTkFrame(output_frame, fg_color=SURFACE_COLOR); textbox_container.grid(row=1, column=0, sticky="nsew"); textbox_container.grid_columnconfigure(0, weight=1); textbox_container.grid_rowconfigure(0, weight=1); textbox_container.grid_columnconfigure(1, weight=0)  
         log_font = get_log_font()
 
@@ -20641,12 +20641,12 @@ if __name__ == "__main__":
 
         customtkinter.CTkButton(
             _fp_header, text="Copy", width=60, height=22,
-            fg_color=UI_ELEMENT_BG_COLOR, hover_color=LINK_COLOR,
+            fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR,
             command=_copy_failed_tracks
         ).grid(row=0, column=2, sticky="e", padx=(4, 2))
         customtkinter.CTkButton(
             _fp_header, text="X", width=28, height=22,
-            fg_color=UI_ELEMENT_BG_COLOR, hover_color=LINK_COLOR,
+            fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR,
             command=_dismiss_failed_panel
         ).grid(row=0, column=3, sticky="e", padx=(0, 4))
 
@@ -20660,8 +20660,8 @@ if __name__ == "__main__":
 
         bottom_frame = customtkinter.CTkFrame(download_tab, fg_color="transparent"); bottom_frame.grid(row=3, column=0, columnspan=4, sticky="ew", padx=10, pady=(5, 10)); bottom_frame.grid_columnconfigure(0, weight=1)
         progress_bar = customtkinter.CTkProgressBar(bottom_frame, indeterminate_speed=0.3); progress_bar.set(0); progress_bar.grid(row=0, column=0, sticky="ew", padx=(5, 5))
-        clear_output_button = customtkinter.CTkButton(bottom_frame, text="Clear Output", width=100, height=30, command=clear_output_log, fg_color=UI_ELEMENT_BG_COLOR, hover_color=LINK_COLOR); clear_output_button.grid(row=0, column=1, sticky="e", padx=(5, 10))
-        stop_button = customtkinter.CTkButton(bottom_frame, text="Stop", width=100, height=30, command=stop_download, fg_color=UI_ELEMENT_BG_COLOR, hover_color=LINK_COLOR, state=tkinter.DISABLED); stop_button.grid(row=0, column=2, sticky="e", padx=(0, 5))
+        clear_output_button = customtkinter.CTkButton(bottom_frame, text="Clear Output", width=100, height=30, command=clear_output_log, fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR); clear_output_button.grid(row=0, column=1, sticky="e", padx=(5, 10))
+        stop_button = customtkinter.CTkButton(bottom_frame, text="Stop", width=100, height=30, command=stop_download, fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR, state=tkinter.DISABLED); stop_button.grid(row=0, column=2, sticky="e", padx=(0, 5))
         search_tab = tabview.add("Search"); search_main_frame = customtkinter.CTkFrame(search_tab, fg_color="transparent"); search_main_frame.pack(fill="both", expand=True, padx=9, pady=(10,0))
         # Add tabs early so their buttons are available on first paint.
         tabview.add("Settings")
@@ -20703,7 +20703,7 @@ if __name__ == "__main__":
         search_entry.bind("<Control-c>", _handle_ctrl_c_copy); search_entry.bind("<Control-C>", _handle_ctrl_c_copy)
         search_entry.bind("<FocusIn>", lambda e, w=search_entry: handle_focus_in(w))
         search_entry.bind("<FocusOut>", lambda e, w=search_entry: (handle_focus_out(w), _update_search_placeholder()))
-        clear_search_button = customtkinter.CTkButton(search_entry_row, text="Clear", command=clear_search_entry, width=100, height=30, fg_color=UI_ELEMENT_BG_COLOR, hover_color=LINK_COLOR); clear_search_button.pack(side="left", padx=(10, 0))
+        clear_search_button = customtkinter.CTkButton(search_entry_row, text="Clear", command=clear_search_entry, width=100, height=30, fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR); clear_search_button.pack(side="left", padx=(10, 0))
         # TIDAL ATMOS checkbox: under search field, left-aligned; text ◗◖ ᴀᴛᴍᴏs with smaller font; visible only when TIDAL + type is album/playlist/track
         atmos_filter_var = tkinter.BooleanVar(value=False)
         atmos_filter_frame = customtkinter.CTkFrame(search_input_frame, fg_color="transparent", height=1)
@@ -20788,7 +20788,7 @@ if __name__ == "__main__":
         globals()["amazon_spatial_atmos_var"] = amazon_spatial_atmos_var
         globals()["amazon_spatial_atmos_checkbox"] = amazon_spatial_atmos_checkbox
         button_search_frame = customtkinter.CTkFrame(controls_frame, fg_color="transparent"); button_search_frame.grid(row=0, column=5, padx=(5,0), sticky="n")
-        search_button = customtkinter.CTkButton(button_search_frame, text="Search", command=start_search, width=100, height=30, fg_color=UI_ELEMENT_BG_COLOR, hover_color=LINK_COLOR, state="disabled"); search_button.pack(side="left", padx=(0, 6))
+        search_button = customtkinter.CTkButton(button_search_frame, text="Search", command=start_search, width=100, height=30, fg_color=PRIMARY_ACTION_COLOR, hover_color=LINK_COLOR, state="disabled"); search_button.pack(side="left", padx=(0, 6))
         update_search_types(platform_var.get())
         # Results frame (flexible middle): created here for TAB order, but packed later for layout
         results_outer_frame = customtkinter.CTkFrame(search_main_frame, fg_color="transparent"); results_outer_frame.bind("<Button-1>", clear_focus)
@@ -20806,7 +20806,7 @@ if __name__ == "__main__":
         )
         _back_to_search_button.pack(side="left", anchor="w", padx=(6, 12), pady=0)
         _back_to_search_button.pack_forget()  # Hidden until user opens an album/playlist track list
-        results_label = customtkinter.CTkLabel(results_header_frame, text="RESULTS", text_color=GRAY_TEXT_COLOR, font=("Segoe UI", 11)); results_label.pack(side="left", anchor="w", padx=6, pady=0)
+        results_label = customtkinter.CTkLabel(results_header_frame, text="Results", text_color=GRAY_TEXT_COLOR, font=("Segoe UI", 11)); results_label.pack(side="left", anchor="w", padx=6, pady=0)
         # Label shown after 8s when expand takes long (walking dots + "(this can take up to ~1 minute)")
         globals()["_expand_loading_label"] = customtkinter.CTkLabel(results_header_frame, text="", text_color=GRAY_TEXT_COLOR, font=("Segoe UI", 11))
         _expand_loading_label.pack_forget()
@@ -20897,7 +20897,7 @@ if __name__ == "__main__":
         style.configure("Custom.Treeview", indent=0, padding=0)
         style.configure("Custom.Treeview.Item", padding=0)
         style.map("Custom.Treeview", background=[('selected', tree_selected_bg)], foreground=[('selected', tree_selected_fg)])
-        style.map("Custom.Treeview.Heading", background=[('active', LINK_COLOR), ('!active', tree_header_bg)], foreground=[('active', tree_selected_fg), ('!active', tree_header_fg)])
+        style.map("Custom.Treeview.Heading", background=[('active', UI_ELEMENT_HOVER_COLOR), ('!active', tree_header_bg)], foreground=[('active', tree_selected_fg), ('!active', tree_header_fg)])
         columns = ("Preview", "#", "Title", "Artist", "Duration", "Year", "Additional", "Explicit", "ID"); tree = ttk.Treeview(treeview_container, columns=columns, show="tree headings", selectmode="extended", style="Custom.Treeview", takefocus=1); tree.grid(row=0, column=0, sticky="nsew", padx=(4,0), pady=3)
         
         # Configure focus indicator tag
@@ -21142,7 +21142,7 @@ if __name__ == "__main__":
         customtkinter.CTkLabel(selection_controls_frame, text="Selection").pack(side="left", padx=(8, 6)); selection_var = tkinter.StringVar(); selection_entry = customtkinter.CTkEntry(selection_controls_frame, textvariable=selection_var, width=35, height=30); selection_entry.pack(side="left", padx=4); selection_var.trace_add("write", on_selection_change)
         selection_entry.bind("<FocusIn>", lambda e, w=selection_entry: handle_focus_in(w))
         selection_entry.bind("<FocusOut>", lambda e, w=selection_entry: handle_focus_out(w))
-        search_download_button = customtkinter.CTkButton(selection_controls_frame, text="Download", command=download_selected, width=100, height=30, state="disabled", fg_color=UI_ELEMENT_BG_COLOR, hover_color=LINK_COLOR); search_download_button.pack(side="left", padx=(5, 6))
+        search_download_button = customtkinter.CTkButton(selection_controls_frame, text="Download", command=download_selected, width=100, height=30, state="disabled", fg_color=PRIMARY_ACTION_COLOR, hover_color=LINK_COLOR); search_download_button.pack(side="left", padx=(5, 6))
         settings_tab = tabview.tab("Settings")
         settings_tabview = customtkinter.CTkTabview(master=settings_tab, command=_handle_settings_tab_change)
         settings_tabview.pack(expand=True, fill="both", padx=5, pady=5)
@@ -21159,7 +21159,7 @@ if __name__ == "__main__":
         _nav_inner.pack(anchor="center")
         for _i, _nav_key in enumerate(_NAV_SECTIONS):
             _nav_label = customtkinter.CTkLabel(
-                _nav_inner, text=_nav_key.replace("_", " ").upper(),
+                _nav_inner, text=_nav_key.replace("_", " ").capitalize(),
                 text_color=LINK_COLOR, font=("Segoe UI", 10), cursor=HAND_CURSOR_LINK)
             _nav_label.pack(side="left", padx=(0, 12))
             _nav_links.append((_nav_label, _nav_key))
@@ -21464,7 +21464,7 @@ Unnecessary Lossless-to-Lossless""",
 
         for section_key, section_value in DEFAULT_SETTINGS["globals"].items():
             if isinstance(section_value, dict):
-                _sec_hdr = customtkinter.CTkLabel(global_settings_frame, text=section_key.replace("_", " ").upper(), text_color=GRAY_TEXT_COLOR, font=("Segoe UI", 11))
+                _sec_hdr = customtkinter.CTkLabel(global_settings_frame, text=section_key.replace("_", " ").capitalize(), text_color=GRAY_TEXT_COLOR, font=("Segoe UI", 11))
                 _sec_hdr.grid(row=row, column=0, columnspan=3, sticky="w", padx=(0, 10), pady=(10, 5))
                 _section_header_widgets[section_key] = _sec_hdr
                 row += 1
@@ -21492,7 +21492,7 @@ Unnecessary Lossless-to-Lossless""",
                             _header_frame.grid(row=row, column=0, sticky="w", padx=(15, 10), pady=(12, 12))
                             _group_icon = customtkinter.CTkLabel(_header_frame, text=_sub_icon, text_color=GRAY_TEXT_COLOR, font=("Segoe UI", 11), fg_color=SUBHEADER_BAND_COLOR, width=20, anchor="center")
                             _group_icon.pack(side="left")
-                            _group_toggle = customtkinter.CTkLabel(_header_frame, text=_sub_title.upper(), text_color=GRAY_TEXT_COLOR, cursor=HAND_CURSOR_LINK, font=("Segoe UI", 11), fg_color=SUBHEADER_BAND_COLOR)
+                            _group_toggle = customtkinter.CTkLabel(_header_frame, text=_sub_title, text_color=GRAY_TEXT_COLOR, cursor=HAND_CURSOR_LINK, font=("Segoe UI", 11), fg_color=SUBHEADER_BAND_COLOR)
                             _group_toggle.pack(side="left", padx=(8, 0))
                             customtkinter.CTkLabel(global_settings_frame, text=_sub_explainer, text_color=GRAY_TEXT_COLOR, font=("Segoe UI", 11), anchor="w", justify="left", wraplength=900, fg_color=SUBHEADER_BAND_COLOR).grid(row=row, column=1, columnspan=2, sticky="w", padx=(5, 10), pady=(12, 12))
                             row += 1
@@ -21527,7 +21527,7 @@ Unnecessary Lossless-to-Lossless""",
                             _header_frame = customtkinter.CTkFrame(global_settings_frame, fg_color=SUBHEADER_BAND_COLOR, corner_radius=0)
                             _header_frame.grid(row=row, column=0, sticky="w", padx=(15, 10), pady=(12, 12))
                             customtkinter.CTkLabel(_header_frame, text=_sub_icon, text_color=GRAY_TEXT_COLOR, font=("Segoe UI", 11), fg_color=SUBHEADER_BAND_COLOR, width=20, anchor="center").pack(side="left")
-                            customtkinter.CTkLabel(_header_frame, text=_sub_title.upper(), text_color=GRAY_TEXT_COLOR, font=("Segoe UI", 11), fg_color=SUBHEADER_BAND_COLOR).pack(side="left", padx=(8, 0))
+                            customtkinter.CTkLabel(_header_frame, text=_sub_title, text_color=GRAY_TEXT_COLOR, font=("Segoe UI", 11), fg_color=SUBHEADER_BAND_COLOR).pack(side="left", padx=(8, 0))
                             customtkinter.CTkLabel(global_settings_frame, text=_sub_explainer, text_color=GRAY_TEXT_COLOR, font=("Segoe UI", 11), anchor="w", justify="left", wraplength=900, fg_color=SUBHEADER_BAND_COLOR).grid(row=row, column=1, columnspan=2, sticky="w", padx=(5, 10), pady=(12, 12))
                             row += 1
                     current_value = current_settings["globals"].get(section_key, {}).get(field, default_value); full_key = f"{section_key}.{field}"
@@ -22166,7 +22166,7 @@ Unnecessary Lossless-to-Lossless""",
         save_status_label = customtkinter.CTkLabel(save_controls_frame, textvariable=save_status_var, text_color=(SUCCESS_COLOR, SUCCESS_COLOR))
         globals()['save_status_label'] = save_status_label
         save_status_label.pack(side="left", padx=(0, 10))
-        save_button = customtkinter.CTkButton(save_controls_frame, text="Save", width=100, height=30, command=handle_save_settings, fg_color=BUTTON_COLOR, hover_color=LINK_COLOR)
+        save_button = customtkinter.CTkButton(save_controls_frame, text="Save", width=100, height=30, command=handle_save_settings, fg_color=PRIMARY_ACTION_COLOR, hover_color=LINK_COLOR)
         save_button.pack(side="left", padx=5, pady=(0, 0))
         about_tab = tabview.tab("About")
         about_container = customtkinter.CTkFrame(about_tab, fg_color="transparent")
@@ -22279,13 +22279,13 @@ Unnecessary Lossless-to-Lossless""",
         # GitHub Button
         github_url = "https://github.com/bascurtiz/OrpheusDL-GUI"
         github_command = lambda u=github_url: _open_url(u)
-        github_button = customtkinter.CTkButton(links_frame, text="GitHub", command=github_command, width=100, height=30, fg_color=UI_ELEMENT_BG_COLOR, hover_color=LINK_COLOR)
+        github_button = customtkinter.CTkButton(links_frame, text="GitHub", command=github_command, width=100, height=30, fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR)
         github_button.pack(side="left", padx=2)
         
         # Website Button
         site_url = "https://orpheusdl-gui.x10.mx"
         site_command = lambda u=site_url: _open_url(u)
-        site_button = customtkinter.CTkButton(links_frame, text="Website", command=site_command, width=100, height=30, fg_color=UI_ELEMENT_BG_COLOR, hover_color=LINK_COLOR)
+        site_button = customtkinter.CTkButton(links_frame, text="Website", command=site_command, width=100, height=30, fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR)
         site_button.pack(side="left", padx=2)
         section_header_font = ("Segoe UI", 11)
         section_header_color = GRAY_TEXT_COLOR

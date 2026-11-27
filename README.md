@@ -30,6 +30,20 @@ Watch trailer: https://youtu.be/RAXsW67SjGU
 9. Run the GUI: `python3 gui.py`<br>
 <br>
 
+## Use with Claude (MCP server)
+
+`orpheus_mcp.py` is an MCP server with two tools, `search` and `download`. It runs `orpheus.py` from the same folder, so it uses the same `config/settings.json` and logins as the GUI.
+
+1. Install the MCP SDK: `pip install -r requirements-mcp.txt`
+2. Add it to your MCP client. For Claude Code, put a `.mcp.json` in this folder:
+   ```json
+   { "mcpServers": { "orpheusdl": { "command": "python", "args": ["orpheus_mcp.py"] } } }
+   ```
+   Use the full path to your venv's Python if you use one. If `orpheus.py` is in another folder, add `"env": { "ORPHEUS_PY": "<path to orpheus.py>" }`.
+3. Log in to your services in the GUI first. Then ask Claude, for example: "Search Qobuz for Kind of Blue and download the album in hi-fi."
+
+<br>
+
 ## Compatibility
 
 ### Operating Systems
