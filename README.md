@@ -27,7 +27,7 @@ Unchanged on purpose: the settings folder, the single-instance lock and the upda
 
 OliPheus runs from source:
 0. Make sure [OrpheusDL](https://github.com/bascurtiz/OrpheusDL) is installed
-1. Clone this repository (`git clone https://github.com/StoutCrow/OrpheusDL-GUI`) or download the ZIP file.
+1. Clone this repository (`git clone https://github.com/StoutCrow/OliPheus`) or download the ZIP file.
 2. Ensure all files from this repository are placed in the same folder where your `orpheus.py` is located.
 3. Update your package list: `sudo apt update`
 4. Install the Python virtual environment and Tkinter packages: `sudo apt install python3-venv python3-tk`

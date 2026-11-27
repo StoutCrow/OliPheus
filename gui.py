@@ -22277,7 +22277,7 @@ Unnecessary Lossless-to-Lossless""",
         links_frame.pack(pady=10)
         
         # GitHub Button
-        github_url = "https://github.com/StoutCrow/OrpheusDL-GUI"
+        github_url = "https://github.com/StoutCrow/OliPheus"
         github_command = lambda u=github_url: _open_url(u)
         github_button = customtkinter.CTkButton(links_frame, text="GitHub", command=github_command, width=100, height=30, fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR)
         github_button.pack(side="left", padx=2)
