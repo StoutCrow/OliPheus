@@ -600,7 +600,7 @@ def setup_crash_reporting():
                     else "Enable debug mode to persist crash details to a log file."
                 )
                 message = f"A fatal error occurred:\n\n{exc_value}\n\n{log_hint}\n\nPlease report this error."
-                title = "OrpheusDL-GUI Fatal Error"
+                title = "OliPheus Fatal Error"
                 ctypes.windll.user32.MessageBoxW(0, message, title, 0x10) # 0x10 = MB_ICONERROR
             except:
                 pass
@@ -20255,7 +20255,7 @@ if __name__ == "__main__":
             
         # Use alpha to hide window instead of withdraw, as withdraw can cause issues on some systems
         app.attributes('-alpha', 0)
-        app.title("OrpheusDL GUI")
+        app.title("OliPheus")
         
         # Global Enter key binding to trigger focused buttons and expand dropdowns
         def _on_enter_key(event):
@@ -22266,9 +22266,9 @@ Unnecessary Lossless-to-Lossless""",
         
         # Build About content immediately so the tab is fully visible on first paint.
         _load_about_icon()
-        title_label = customtkinter.CTkLabel(icon_title_frame, text="OrpheusDL GUI", font=customtkinter.CTkFont(weight="bold"))
+        title_label = customtkinter.CTkLabel(icon_title_frame, text="OliPheus", font=customtkinter.CTkFont(weight="bold"))
         title_label.pack(pady=(0, 0))
-        description_text = ("A cross-platform graphical user interface for OrpheusDL.\nSearch & download across multiple music streaming services with ease.")
+        description_text = ("A fork of OrpheusDL GUI by Bas Curtiz.\nAdds Claude automation, a quieter look and current dependencies.")
         description_label = customtkinter.CTkLabel(mid_inner, text=description_text, justify="center", wraplength=450)
         description_label.pack(pady=(0, 10))
         
@@ -22277,32 +22277,32 @@ Unnecessary Lossless-to-Lossless""",
         links_frame.pack(pady=10)
         
         # GitHub Button
-        github_url = "https://github.com/bascurtiz/OrpheusDL-GUI"
+        github_url = "https://github.com/StoutCrow/OrpheusDL-GUI"
         github_command = lambda u=github_url: _open_url(u)
         github_button = customtkinter.CTkButton(links_frame, text="GitHub", command=github_command, width=100, height=30, fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR)
         github_button.pack(side="left", padx=2)
         
         # Website Button
-        site_url = "https://orpheusdl-gui.x10.mx"
+        site_url = "https://github.com/bascurtiz/OrpheusDL-GUI"
         site_command = lambda u=site_url: _open_url(u)
-        site_button = customtkinter.CTkButton(links_frame, text="Website", command=site_command, width=100, height=30, fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR)
+        site_button = customtkinter.CTkButton(links_frame, text="Upstream", command=site_command, width=100, height=30, fg_color=UI_ELEMENT_BG_COLOR, hover_color=UI_ELEMENT_HOVER_COLOR)
         site_button.pack(side="left", padx=2)
         section_header_font = ("Segoe UI", 11)
         section_header_color = GRAY_TEXT_COLOR
-        version_heading_label = customtkinter.CTkLabel(mid_inner, text="GUI VERSION", font=section_header_font, text_color=section_header_color)
+        version_heading_label = customtkinter.CTkLabel(mid_inner, text="Version", font=section_header_font, text_color=section_header_color)
         version_heading_label.pack(pady=(10, 0))
-        version_number_label = customtkinter.CTkLabel(mid_inner, text=__version__)
+        version_number_label = customtkinter.CTkLabel(mid_inner, text=f"Based on OrpheusDL GUI {__version__}")
         version_number_label.pack(pady=(0, 10))
-        credits_heading_label = customtkinter.CTkLabel(mid_inner, text="CREDITS", font=section_header_font, text_color=section_header_color)
+        credits_heading_label = customtkinter.CTkLabel(mid_inner, text="Credits", font=section_header_font, text_color=section_header_color)
         credits_heading_label.pack(pady=(0, 2))
-        credits_names_text = ("""OrfiDev (Project Lead)\nDniel97 (Current Lead Developer)\nCommunity developers (Modules)\nBas Curtiz (GUI)""")
+        credits_names_text = ("""OrfiDev (Project Lead)\nDniel97 (Current Lead Developer)\nCommunity developers (Modules)\nBas Curtiz (GUI), StoutCrow (OliPheus fork)""")
         credits_names_label = customtkinter.CTkLabel(mid_inner, text=credits_names_text.strip(), justify="center")
         credits_names_label.pack(pady=(0, 0))
         mid_inner.place(relx=0.5, rely=0.5, anchor="center")
         about_bottom = customtkinter.CTkFrame(canvas, fg_color="transparent")
         about_bottom.grid(row=1, column=0, sticky="nsew", pady=(10, 0))
         about_bottom.grid_columnconfigure(0, weight=1)
-        modules_title = customtkinter.CTkLabel(about_bottom, text="MODULES", font=section_header_font, text_color=section_header_color)
+        modules_title = customtkinter.CTkLabel(about_bottom, text="Modules", font=section_header_font, text_color=section_header_color)
         modules_title.pack(pady=(0, 5), anchor="center")
         modules_center_wrapper = customtkinter.CTkFrame(about_bottom, fg_color="transparent")
         modules_center_wrapper.pack(fill="x", pady=(0, 10))
@@ -22461,7 +22461,7 @@ Unnecessary Lossless-to-Lossless""",
                         copy2_btn.bind("<Enter>", lambda e: copy2_btn.configure(text_color=WHITE_TEXT_COLOR))
                         copy2_btn.bind("<Leave>", lambda e: copy2_btn.configure(text_color="gray"))
                         
-                        step3_label = customtkinter.CTkLabel(main_frame, text="3. Restart OrpheusDL GUI", anchor="w")
+                        step3_label = customtkinter.CTkLabel(main_frame, text="3. Restart OliPheus", anchor="w")
                         step3_label.pack(fill="x", pady=(10, 5), padx=10)
 
                         # Option 4: Manual Install (Alternative)
@@ -22655,7 +22655,7 @@ Unnecessary Lossless-to-Lossless""",
                         )
                         part4.pack(fill="x", padx=(15, 10), pady=(0, 8))
                         
-                        step3_label = customtkinter.CTkLabel(main_frame, text="3. Then restart OrpheusDL GUI", anchor="w")
+                        step3_label = customtkinter.CTkLabel(main_frame, text="3. Then restart OliPheus", anchor="w")
                         step3_label.pack(fill="x", pady=(15, 5), padx=10)
                         
                     else:  # Linux
@@ -22696,7 +22696,7 @@ Unnecessary Lossless-to-Lossless""",
                             copy_btn.bind("<Enter>", lambda e, b=copy_btn: b.configure(text_color=WHITE_TEXT_COLOR))
                             copy_btn.bind("<Leave>", lambda e, b=copy_btn: b.configure(text_color="gray"))
                         
-                        restart_label = customtkinter.CTkLabel(main_frame, text="Then restart OrpheusDL GUI", anchor="w")
+                        restart_label = customtkinter.CTkLabel(main_frame, text="Then restart OliPheus", anchor="w")
                         restart_label.pack(fill="x", pady=(15, 5))
                     
                     # "Don't show again" checkbox

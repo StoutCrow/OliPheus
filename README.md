@@ -1,28 +1,39 @@
-# OrpheusDL GUI
+# OliPheus
 
-<img src="https://raw.githubusercontent.com/bascurtiz/OrpheusDL-GUI/main/animated.gif" alt="GUI overview">
+OliPheus is a fork of [OrpheusDL GUI](https://github.com/bascurtiz/OrpheusDL-GUI) by Bas Curtiz. It keeps the same features and the same settings folder, and adds the changes below. All credit for the original GUI, OrpheusDL and its modules goes to their authors.
 
-## Trailer
-Watch trailer: https://youtu.be/RAXsW67SjGU
+## What is different from OrpheusDL GUI
 
-## How to install:
+| Area | OrpheusDL GUI 2.0.3 | OliPheus |
+|---|---|---|
+| Automation | GUI only | `orpheus_mcp.py`: an MCP server, so Claude can search and download for you (see [Use with Claude](#use-with-claude-mcp-server)) |
+| Login safety | `config/settings.json` was not ignored by git (inline-comment bug), and `loginstorage.bin` was not covered | All of `config/` is ignored, so logins cannot be committed |
+| Startup patch bug | A missing `CTkRadioButton` import stopped the CheckBox and ComboBox redraw fixes from loading | Import fixed; all patches apply |
+| Look | Blue accent on every button hover and on result headers; uppercase section labels | Accent only on the main action (Download, Search, Save); neutral hovers; sentence-case labels |
+| Dependencies | Tested on older Python | Runs on Python 3.14 with the latest packages (customtkinter 6) |
+| Name | OrpheusDL GUI | OliPheus (window title and About tab; About links to this fork and to upstream) |
 
-1. Download the compiled installer from the [Releases page](https://github.com/bascurtiz/OrpheusDL-GUI/releases).
-2. Double-click the exe/app
-   - Windows - Demo how to install: https://youtu.be/tMG7nhIdy34 *(1m4s)*
-   - macOS - Demo how to install: https://youtu.be/VdDNldZc-mI *(1m54s)*
-   - macOS - For older macOS / if Homebrew isn't supported: https://youtu.be/x_5IZyUFTbM *(1m30s)*
-   - Linux - Demo to install: https://youtu.be/MwGeAFFH-Sg *(1m8s)*
+Unchanged on purpose: the settings folder, the single-instance lock and the update checker still use the upstream names, so OliPheus and OrpheusDL GUI share settings. The update checker still compares against upstream releases: its installers install OrpheusDL GUI, not OliPheus.
 
-### If you prefer running from source:
+## Original project
+
+- Upstream: https://github.com/bascurtiz/OrpheusDL-GUI
+- Trailer: https://youtu.be/RAXsW67SjGU
+- Upstream installers (these install OrpheusDL GUI, without the changes above): [Releases page](https://github.com/bascurtiz/OrpheusDL-GUI/releases)
+
+<img src="https://raw.githubusercontent.com/bascurtiz/OrpheusDL-GUI/main/animated.gif" alt="OrpheusDL GUI overview">
+
+## How to install
+
+OliPheus runs from source:
 0. Make sure [OrpheusDL](https://github.com/bascurtiz/OrpheusDL) is installed
-1. Clone this repository (`git clone https://github.com/bascurtiz/OrpheusDL-GUI`) or download the ZIP file.
+1. Clone this repository (`git clone https://github.com/StoutCrow/OrpheusDL-GUI`) or download the ZIP file.
 2. Ensure all files from this repository are placed in the same folder where your `orpheus.py` is located.
 3. Update your package list: `sudo apt update`
 4. Install the Python virtual environment and Tkinter packages: `sudo apt install python3-venv python3-tk`
 5. Create a virtual environment: `python3 -m venv venv`
 6. Activate the virtual environment: `source venv/bin/activate`
-7. Install the required dependencies: `pip3 install -r requirements-gui.txt`
+7. Install the required dependencies: `pip3 install -r requirements-gui.txt`, then the two extras the GUI needs to start: `pip3 install --no-deps --target vendor/librespot git+https://github.com/kokarare1212/librespot-python` and `pip3 install unplayplay==0.0.9`
 8. Ensure **FFmpeg** is installed (usually includes `ffplay`).
    - Ubuntu/Debian: `sudo apt install ffmpeg`
    - Fedora: `sudo dnf install ffmpeg`
