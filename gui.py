@@ -7812,6 +7812,12 @@ def _import_orpheus_modules():
         
         ORPHEUS_AVAILABLE = True
         print("[Import] Orpheus modules imported successfully.")
+        try:
+            import olipheus_patches
+            olipheus_patches.apply()
+            print("[OliPheus] MusicBrainz metadata cleanup enabled.")
+        except Exception as _oli_e:
+            print(f"[OliPheus] Patches not applied: {_oli_e}")
         
     except (ImportError, AttributeError) as e:
         print(f"ERROR: Failed to import Orpheus library components: {e}. Core functionality will be unavailable.")

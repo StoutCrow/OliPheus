@@ -28,7 +28,8 @@ def run_orpheus(args: list[str], timeout: int) -> tuple[int, str]:
         raise RuntimeError(f"orpheus.py not found at {ORPHEUS_PY}. Set the ORPHEUS_PY environment variable.")
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
     proc = subprocess.run(
-        [sys.executable, ORPHEUS_PY, "--no-progress", *args],
+        # olipheus_cli.py applies the same patches as the GUI, then runs orpheus.py.
+        [sys.executable, os.path.join(HERE, "olipheus_cli.py"), "--no-progress", *args],
         cwd=HERE, env=env, stdin=subprocess.DEVNULL,
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
     )
