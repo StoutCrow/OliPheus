@@ -169,6 +169,66 @@ def _wrap(cls):
 FLAC_16_KEY = "flac_16bit_44khz"
 
 
+def staging_path(path):
+    """Where a file is written until it is complete. Syncthing never syncs ~syncthing~*.tmp
+    files (it treats them as its own temp files), so devices never get half-written tracks."""
+    import os
+    folder, name = os.path.split(path)
+    return os.path.join(folder, f"~syncthing~{name}.olipheus.tmp")
+
+
+def _staged_download(original):
+    """Wrap OrpheusDL's download_file: write to staging_path(), rename when the download completes."""
+    import os
+    if getattr(original, "_olipheus", False):
+        return original
+
+    def download_file(url, file_location, *args, **kwargs):
+        if kwargs.get("skip_if_exists", True) and os.path.isfile(file_location):
+            return original(url, file_location, *args, **kwargs)  # existing file: let it skip
+        tmp = staging_path(file_location)
+        if os.path.isfile(tmp):
+            os.remove(tmp)  # left over from a crash; never rename a stale partial
+        try:
+            result = original(url, tmp, *args, **kwargs)
+            if os.path.isfile(tmp):
+                os.replace(tmp, file_location)
+        finally:
+            if os.path.isfile(tmp):
+                os.remove(tmp)
+        return file_location if result == tmp else result
+
+    download_file._olipheus = True
+    return download_file
+
+
+def _staged_download_async(original):
+    """Same as _staged_download for download_file_async, which returns (path, bytes)."""
+    import os
+    if getattr(original, "_olipheus", False):
+        return original
+
+    async def download_file_async(session, url, file_location, *args, **kwargs):
+        if kwargs.get("skip_if_exists", True) and os.path.isfile(file_location):
+            return await original(session, url, file_location, *args, **kwargs)
+        tmp = staging_path(file_location)
+        if os.path.isfile(tmp):
+            os.remove(tmp)
+        try:
+            result = await original(session, url, tmp, *args, **kwargs)
+            if os.path.isfile(tmp):
+                os.replace(tmp, file_location)
+        finally:
+            if os.path.isfile(tmp):
+                os.remove(tmp)
+        if isinstance(result, tuple) and result and result[0] == tmp:
+            return (file_location, *result[1:])
+        return file_location if result == tmp else result
+
+    download_file_async._olipheus = True
+    return download_file_async
+
+
 def needs_cd_quality(bits, rate):
     """True when a FLAC is above 16-bit/44.1 kHz (some portable players cannot play it)."""
     return (bits or 16) > 16 or (rate or 44100) > 44100
@@ -182,10 +242,10 @@ def to_cd_quality(path, ffmpeg="ffmpeg", compression_level=5):
     info = FLAC(path).info
     if not needs_cd_quality(info.bits_per_sample, info.sample_rate):
         return False
-    tmp = path + ".olipheus16.flac"
+    tmp = staging_path(path)
     cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", path, "-map", "0:a",
            "-af", "aresample=out_sample_rate=44100:out_sample_fmt=s16:dither_method=triangular",
-           "-c:a", "flac", "-sample_fmt", "s16", "-compression_level", str(compression_level), tmp]
+           "-c:a", "flac", "-sample_fmt", "s16", "-compression_level", str(compression_level), "-f", "flac", tmp]
     try:
         subprocess.run(cmd, check=True, capture_output=True, timeout=600)
         os.replace(tmp, path)  # tags and cover are written after this step
@@ -239,9 +299,13 @@ def apply():
         except Exception:
             pass  # module not installed
     from orpheus.core import Orpheus
-    from orpheus.music_downloader import Downloader
+    from orpheus import music_downloader
+    import utils.utils
     _add_setting_default(Orpheus)
-    _wrap_conversion(Downloader)
+    _wrap_conversion(music_downloader.Downloader)
+    # Sync path uses music_downloader's own imported name; the async path imports from utils.utils at call time.
+    music_downloader.download_file = _staged_download(music_downloader.download_file)
+    utils.utils.download_file_async = _staged_download_async(utils.utils.download_file_async)
 
 
 if __name__ == "__main__":
@@ -259,4 +323,35 @@ if __name__ == "__main__":
     assert best_match("Daft Punk", "Around the World (Radio Edit)", 238, edit)  # song plus a suffix
     assert needs_cd_quality(24, 96000) and needs_cd_quality(24, 44100) and needs_cd_quality(16, 48000)
     assert not needs_cd_quality(16, 44100) and not needs_cd_quality(None, None)
+
+    import asyncio, os, tempfile
+    with tempfile.TemporaryDirectory() as d:
+        target = os.path.join(d, "Song.flac")
+        seen = []
+
+        def fake(url, loc, skip_if_exists=True):
+            if skip_if_exists and os.path.isfile(loc):
+                return None  # like OrpheusDL's download_file
+            seen.append(os.path.basename(loc))
+            assert not os.path.exists(target)  # real name absent while writing
+            open(loc, "wb").write(b"audio")
+            return loc
+
+        assert _staged_download(fake)("u", target, skip_if_exists=True) == target
+        assert seen == ["~syncthing~Song.flac.olipheus.tmp"] and open(target, "rb").read() == b"audio"
+        assert _staged_download(fake)("u", target, skip_if_exists=True) is None and len(seen) == 1  # skipped
+
+        def broken(url, loc, **kw):
+            open(loc, "wb").write(b"half")
+            raise IOError("network")
+        try:
+            _staged_download(broken)("u", os.path.join(d, "B.flac"), skip_if_exists=True)
+        except IOError:
+            pass
+        assert os.listdir(d) == ["Song.flac"]  # no partial, no leftover temp
+
+        async def fake_async(session, url, loc, **kw):
+            open(loc, "wb").write(b"x")
+            return (loc, 1)
+        assert asyncio.run(_staged_download_async(fake_async)(None, "u", os.path.join(d, "A.flac"))) == (os.path.join(d, "A.flac"), 1)
     print("self-test ok")
