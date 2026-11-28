@@ -8624,6 +8624,7 @@ _KNOWN_TEMPLATE_VARIABLES = frozenset({
 # (e.g. Album folder format vs Track filename).
 _FORMATTING_FIELD_LABELS = {
     "flac_16bit_44khz": "FLAC as 16-bit/44.1 kHz",
+    "player_copy_path": "MP3 player folder",
     "discography_format": "Discography folder format",
     "album_format": "Album folder format",
     "playlist_format": "Playlist folder format",
@@ -20184,6 +20185,7 @@ if __name__ == "__main__":
                     "ffmpeg_path": "ffmpeg",
                     "enable_undesirable_conversions": False,
                     "flac_16bit_44khz": False,
+                    "player_copy_path": "",
                     "hide_ffmpeg_warning": False,
                 },
                 "advanced": {
@@ -21318,6 +21320,7 @@ Unnecessary Lossless-to-Lossless""",
             "general.ignore_existing_files": "Skips downloading a track only when its exact target file path already exists.\nDifferent album editions (e.g. Standard vs Deluxe) are saved to separate folders when they share a name, so one edition is not left half-skipped because of the other.\nWhen off, existing files at the same path are overwritten.",
             "general.reverify_existing_files": "When skipping existing files is enabled, re-checks each existing file's duration against the expected track duration.\nIf the durations don't match (e.g. a stale or untagged leftover from an older version), the file is removed and re-downloaded so its tags are refreshed.\nFiles whose duration matches are still skipped as usual.",
             "codec_conversion.flac_16bit_44khz": "Save every FLAC as 16-bit/44.1 kHz (CD quality), with dither.\nTurn on if your portable player cannot play 24-bit or 96 kHz files.\nFiles already at 16-bit/44.1 kHz are left unchanged.",
+            "codec_conversion.player_copy_path": "Also copy each newly downloaded track (and its .lrc lyrics) to this folder, in the same subfolders.\nPoint a Syncthing folder that only your MP3 player receives at it.\nLeave empty to turn off. Tracks skipped because they already exist are not copied.",
             "codec_conversion.hide_ffmpeg_warning": "Hide the warning message that appears when FFmpeg is not found on the system.",
             "codec_conversion.conversion_flags.aac.audio_bitrate": "Set AAC audio bitrate. Higher is better quality but larger file. Options: 128k, 192k, 256k, 320k.",
             "codec_conversion.conversion_flags.flac.compression_level": "Set FLAC compression level (0-8). Higher level means smaller file but slower encoding, 0 is fastest, 8 is smallest.",
@@ -21871,6 +21874,14 @@ Unnecessary Lossless-to-Lossless""",
                                                                fg_color=widget._fg_color, hover_color=LINK_COLOR,
                                                                border_width=0, 
                                                                border_color=None)
+                            browse_btn.grid(row=row, column=2, sticky="w", padx=(5, 5))
+                         elif section_key == "codec_conversion" and field == "player_copy_path":
+                            widget = customtkinter.CTkEntry(global_settings_frame, textvariable=var, placeholder_text="Off")
+                            widget.grid(row=row, column=1, sticky="ew", padx=(5, 5), pady=5)
+                            browse_btn = customtkinter.CTkButton(global_settings_frame, text="Browse", width=100, height=30,
+                                                               command=lambda v=var: browse_output_path(v),
+                                                               fg_color=widget._fg_color, hover_color=LINK_COLOR,
+                                                               border_width=0, border_color=None)
                             browse_btn.grid(row=row, column=2, sticky="w", padx=(5, 5))
                          elif section_key == "general" and field == "quality":
                             quality_options = ["hifi", "lossless", "high", "low"]

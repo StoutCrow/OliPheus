@@ -277,6 +277,68 @@ def _wrap_conversion(cls):
     cls._convert_file_if_needed = _convert_file_if_needed
 
 
+PLAYER_KEY = "player_copy_path"
+
+
+def copy_to_player(path, base, player_dir):
+    """Copy a finished track (and its .lrc) into player_dir, keeping its folders below base."""
+    import os
+    import shutil
+    try:
+        rel = os.path.relpath(path, base) if base else os.path.basename(path)
+    except ValueError:  # different drive
+        rel = os.path.basename(path)
+    if rel.startswith(".."):
+        rel = os.path.basename(path)
+    copied = []
+    for src in (path, os.path.splitext(path)[0] + ".lrc"):
+        if not os.path.isfile(src):
+            continue
+        dest = os.path.join(player_dir, os.path.dirname(rel), os.path.basename(src))
+        if os.path.abspath(dest) == os.path.abspath(src):
+            continue  # player folder is the download folder
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        tmp = staging_path(dest)  # Syncthing-safe, like downloads
+        shutil.copy2(src, tmp)
+        os.replace(tmp, dest)
+        copied.append(dest)
+    return copied
+
+
+def _maybe_copy_to_player(downloader, result, quiet=False):
+    import os
+    path = result[0] if isinstance(result, tuple) and result else result
+    conv = (downloader.global_settings or {}).get("codec_conversion", {}) or {}
+    player_dir = (conv.get(PLAYER_KEY) or "").strip()
+    if not player_dir or not isinstance(path, str) or not os.path.isfile(path):
+        return  # off, skipped or failed track
+    try:
+        if copy_to_player(path, downloader.path, player_dir) and not quiet:
+            print(f"        Copied to player folder: {player_dir}")
+    except Exception as e:  # never fail the download over the copy
+        print(f"        Could not copy to player folder: {e}")
+
+
+def _wrap_player_copy(cls):
+    sync, async_ = cls.download_track, cls._download_track_async
+    if getattr(sync, "_olipheus", False):
+        return
+
+    def download_track(self, *args, **kwargs):
+        result = sync(self, *args, **kwargs)
+        _maybe_copy_to_player(self, result)
+        return result
+
+    async def _download_track_async(self, *args, **kwargs):
+        result = await async_(self, *args, **kwargs)
+        _maybe_copy_to_player(self, result, quiet=True)  # album mode: keep the progress list clean
+        return result
+
+    download_track._olipheus = True
+    cls.download_track = download_track
+    cls._download_track_async = _download_track_async
+
+
 def _add_setting_default(cls):
     # OrpheusDL rewrites settings.json from its defaults and drops unknown keys.
     original = cls.update_module_storage
@@ -284,7 +346,9 @@ def _add_setting_default(cls):
         return
 
     def update_module_storage(self):
-        self.default_global_settings.setdefault("codec_conversion", {}).setdefault(FLAC_16_KEY, False)
+        conv = self.default_global_settings.setdefault("codec_conversion", {})
+        conv.setdefault(FLAC_16_KEY, False)
+        conv.setdefault(PLAYER_KEY, "")
         return original(self)
 
     update_module_storage._olipheus = True
@@ -303,6 +367,7 @@ def apply():
     import utils.utils
     _add_setting_default(Orpheus)
     _wrap_conversion(music_downloader.Downloader)
+    _wrap_player_copy(music_downloader.Downloader)
     # Sync path uses music_downloader's own imported name; the async path imports from utils.utils at call time.
     music_downloader.download_file = _staged_download(music_downloader.download_file)
     utils.utils.download_file_async = _staged_download_async(utils.utils.download_file_async)
@@ -354,4 +419,15 @@ if __name__ == "__main__":
             open(loc, "wb").write(b"x")
             return (loc, 1)
         assert asyncio.run(_staged_download_async(fake_async)(None, "u", os.path.join(d, "A.flac"))) == (os.path.join(d, "A.flac"), 1)
+
+        lib, player = os.path.join(d, "lib"), os.path.join(d, "player")
+        os.makedirs(os.path.join(lib, "Tidal", "Album"))
+        song = os.path.join(lib, "Tidal", "Album", "01. Song.flac")
+        open(song, "wb").write(b"audio")
+        open(song[:-5] + ".lrc", "w").write("[00:01]hi")
+        copied = copy_to_player(song, lib, player)
+        assert copied == [os.path.join(player, "Tidal", "Album", "01. Song.flac"), os.path.join(player, "Tidal", "Album", "01. Song.lrc")]
+        assert copy_to_player(song, os.path.join(d, "elsewhere"), player)[0] == os.path.join(player, "01. Song.flac")  # outside base
+        assert copy_to_player(song, lib, lib) == []  # player folder = library: nothing to do
+        assert not any(n.startswith("~syncthing~") for _, _, fs in os.walk(player) for n in fs)
     print("self-test ok")
