@@ -15,13 +15,13 @@ from utils.models import *
 USER_AGENT = "OliPheus/2.0.3 ( https://github.com/StoutCrow/OliPheus )"
 OPEN_FILTER = "(licenseurl:*creativecommons.org* OR licenseurl:*publicdomain* OR collection:etree)"
 FORMATS = {  # IA format name -> (codec, preference; lower is better)
-    "Flac": (CodecEnum.FLAC, 0),
     "24bit Flac": (CodecEnum.FLAC, 0),
-    "VBR MP3": (CodecEnum.MP3, 1),
-    "MP3": (CodecEnum.MP3, 1),
-    "128Kbps MP3": (CodecEnum.MP3, 2),
-    "64Kbps MP3": (CodecEnum.MP3, 3),
-    "Ogg Vorbis": (CodecEnum.VORBIS, 4),
+    "Flac": (CodecEnum.FLAC, 1),
+    "VBR MP3": (CodecEnum.MP3, 2),
+    "MP3": (CodecEnum.MP3, 2),
+    "128Kbps MP3": (CodecEnum.MP3, 3),
+    "64Kbps MP3": (CodecEnum.MP3, 4),
+    "Ogg Vorbis": (CodecEnum.VORBIS, 5),
 }
 SEP = "::"  # track id = identifier::quoted file name (quoted, so no '/' ends up in the id)
 
@@ -51,22 +51,24 @@ def licence_label(meta):
 
 
 def pick_tracks(files):
-    """Original audio files, one per song, best format first. Returns [(file, codec)] in album order."""
-    best = {}
-    for f in files:
-        fmt = FORMATS.get(f.get("format"))
-        if not fmt or f.get("source") != "original" or f.get("private") == "true":
-            continue
-        stem = f["name"].rsplit(".", 1)[0]
-        if stem not in best or fmt[1] < best[stem][1][1]:
-            best[stem] = (f, fmt)
+    """The item's songs in its single best audio format, in album order. Returns [(file, codec)].
 
-    def order(item):
-        f = item[0]
+    One format per item, so a show uploaded as both 24-bit and 16-bit FLAC is not listed twice.
+    Originals are preferred; derivatives are used only when no original is a supported format
+    (e.g. live shows uploaded as SHN with FLAC made from them).
+    """
+    usable = [f for f in files if f.get("format") in FORMATS and f.get("private") != "true"]
+    pool = [f for f in usable if f.get("source") == "original"] or usable
+    if not pool:
+        return []
+    best = min(FORMATS[f["format"]][1] for f in pool)
+    chosen = [f for f in pool if FORMATS[f["format"]][1] == best]
+
+    def order(f):
         n = str(f.get("track") or "").split("/")[0]
         return (0, int(n), f["name"]) if n.isdigit() and int(n) > 0 else (1, 0, f["name"])
 
-    return [(f, fmt[0]) for f, fmt in sorted(best.values(), key=order)]
+    return [(f, FORMATS[f["format"]][0]) for f in sorted(chosen, key=order)]
 
 
 def _first(v):
@@ -87,8 +89,11 @@ class ModuleInterface:
 
     # ---- archive.org API ----
     def _search(self, query, rows, fields=("identifier", "title", "creator", "year", "date", "licenseurl", "format", "collection")):
-        terms = re.sub(r'[():"\\]', " ", query).strip()
-        q = f"(title:({terms}) OR creator:({terms})) AND mediatype:audio AND -collection:podcasts AND {OPEN_FILTER}"
+        words = query.split() if isinstance(query, str) else query
+        words = [re.sub(r'[():"\\*?\[\]{}^~!]', "", w) for w in words]
+        # Every word must appear in the item's title or creator.
+        match = " AND ".join(f"(title:({w}) OR creator:({w}))" for w in words if w)
+        q = f"{match} AND mediatype:audio AND -collection:podcasts AND {OPEN_FILTER}"
         params = [("q", q), ("rows", str(rows)), ("output", "json"), ("sort[]", "downloads desc")] + [("fl[]", f) for f in fields]
         r = self.http.get("https://archive.org/advancedsearch.php", params=params, timeout=20)
         r.raise_for_status()
@@ -130,38 +135,52 @@ class ModuleInterface:
                     out.append(SearchResult(result_id=name, name=name))
             return out[:limit]
         if query_type is DownloadTypeEnum.track:
-            # archive.org searches items, not songs: list the songs of the best-matching items.
-            out = []
-            for d in self._search(query, 3):
-                try:
-                    item = self._item(d["identifier"])
-                except Exception:
-                    continue
-                meta = item["metadata"]
-                for f, codec in pick_tracks(item["files"]):
-                    out.append(SearchResult(
-                        result_id=d["identifier"] + SEP + urllib.parse.quote(f["name"], safe=""),
-                        name=f.get("title") or f["name"].rsplit(".", 1)[0],
-                        artists=[f.get("artist") or f.get("creator") or _first(meta.get("creator")) or "Unknown"],
-                        year=str(_year(meta) or ""),
-                        duration=int(float(f["length"])) if re.match(r"^[\d.]+$", str(f.get("length") or "")) else None,
-                        image_url=f"https://archive.org/services/img/{d['identifier']}",
-                        additional=[codec_data[codec].pretty_name, licence_label(meta)],
-                    ))
-                    if len(out) >= limit:
-                        return out
-            return out
+            # archive.org searches items, not songs. Find items using as many leading words as
+            # match (e.g. 'kevin macleod'), then keep songs whose title has the rest ('canon').
+            words = query.split()
+            for k in range(len(words), 0, -1):
+                out = self._track_results(self._search(words[:k], 3), [w.lower() for w in words[k:]], limit)
+                if out:
+                    return out
+            return []
         return []
 
+    def _track_results(self, docs, rest, limit):
+        """Songs from these items whose title contains every word in rest."""
+        out = []
+        for d in docs:
+            try:
+                item = self._item(d["identifier"])
+            except Exception:
+                continue
+            meta = item["metadata"]
+            for f, codec in pick_tracks(item["files"]):
+                song = (f.get("title") or f["name"]).lower()
+                if rest and not all(w in song for w in rest):
+                    continue
+                out.append(SearchResult(
+                    result_id=d["identifier"] + SEP + urllib.parse.quote(f["name"], safe=""),
+                    name=f.get("title") or f["name"].rsplit(".", 1)[0],
+                    artists=[f.get("artist") or f.get("creator") or _first(meta.get("creator")) or "Unknown"],
+                    year=str(_year(meta) or ""),
+                    duration=int(float(f["length"])) if re.match(r"^[\d.]+$", str(f.get("length") or "")) else None,
+                    image_url=f"https://archive.org/services/img/{d['identifier']}",
+                    additional=["FLAC 24-bit" if f["format"] == "24bit Flac" else codec_data[codec].pretty_name, licence_label(meta)],
+                ))
+                if len(out) >= limit:
+                    return out
+        return out
+
     def _album_result(self, d):
-        flac = "Flac" in (d.get("format") or []) or "24bit Flac" in (d.get("format") or [])
+        formats = d.get("format") or []
+        fmt = "FLAC 24-bit" if "24bit Flac" in formats else "FLAC" if "Flac" in formats else "MP3"
         return SearchResult(
             result_id=d["identifier"],
             name=d.get("title") or d["identifier"],
             artists=[_first(d.get("creator")) or "Unknown"],
             year=str(_year(d) or ""),
             image_url=f"https://archive.org/services/img/{d['identifier']}",
-            additional=["FLAC" if flac else "MP3", licence_label(d)],
+            additional=[fmt, licence_label(d)],
             extra_kwargs={"data": {d["identifier"]: d}},
         )
 
@@ -216,7 +235,7 @@ class ModuleInterface:
             release_year=_year(meta),
             duration=int(float(length)) if re.match(r"^[\d.]+$", length) else None,
             id=track_id,
-            bit_depth=None if codec is not CodecEnum.FLAC else 16,
+            bit_depth=24 if f["format"] == "24bit Flac" else 16 if codec is CodecEnum.FLAC else None,
             sample_rate=None,
             download_extra_kwargs={"file_url": f"https://archive.org/download/{urllib.parse.quote(identifier)}/{urllib.parse.quote(name)}"},
         )

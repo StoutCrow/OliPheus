@@ -739,6 +739,7 @@ SERVICE_COLORS = {
     "lrclib": "#4338CA",
     "youtube": "#FF0000",
     "amazonmusic": "#25D1DA",
+    "internetarchive": "#9AA0A6",
 }
 
 SERVICE_DISPLAY_NAMES = {
@@ -757,6 +758,7 @@ SERVICE_DISPLAY_NAMES = {
     "lrclib": "LRCLIB",
     "youtube": "YouTube",
     "amazonmusic": "Amazon Music",
+    "internetarchive": "Internet Archive",
 }
 
 # Standardized UI Colors
@@ -1932,7 +1934,7 @@ SPECIAL_MENU_BG = UI_ELEMENT_BG_COLOR
 HELP_CONTENT_WIDTH = 920
 
 # Platform icons on cover in column #0 (loaded from local "platforms" folder)
-PLATFORM_ICON_NAMES = ("Amazon Music", "Apple Music", "Beatport", "Deezer", "LRCLIB", "Qobuz", "SoundCloud", "Spotify", "Tidal", "YouTube")
+PLATFORM_ICON_NAMES = ("Amazon Music", "Apple Music", "Beatport", "Deezer", "Internet Archive", "LRCLIB", "Qobuz", "SoundCloud", "Spotify", "Tidal", "YouTube")
 PLATFORM_ICON_SIZE = 16  # Size of platform icon in the overlay (compact so it doesn’t dominate the row)
 # Text-search hits often omit per-track duration (Spotify, Amazon, etc.). Only hide duration-less
 # track rows for platforms that return known junk entries (e.g. YouTube live streams).
@@ -8379,7 +8381,7 @@ def load_settings():
                 settings["globals"]["codecs"]["spatial_codecs"] = True
         if "modules" in file_settings:
             settings["modules"] = copy.deepcopy(file_settings["modules"])
-            platform_map_from_orpheus = { "bugs": "Bugs", "nugs": "Nugs", "soundcloud": "SoundCloud", "tidal": "TIDAL", "qobuz": "Qobuz", "deezer": "Deezer", "idagio": "Idagio", "lrclib": "LRCLIB", "napster": "Napster", "beatport": "Beatport", "musixmatch": "Musixmatch", "spotify": "Spotify", "applemusic": "Apple Music", "amazonmusic": "Amazon Music", "youtube": "YouTube" }
+            platform_map_from_orpheus = { "bugs": "Bugs", "nugs": "Nugs", "soundcloud": "SoundCloud", "tidal": "TIDAL", "qobuz": "Qobuz", "deezer": "Deezer", "idagio": "Idagio", "lrclib": "LRCLIB", "napster": "Napster", "beatport": "Beatport", "musixmatch": "Musixmatch", "spotify": "Spotify", "applemusic": "Apple Music", "amazonmusic": "Amazon Music", "youtube": "YouTube", "internetarchive": "Internet Archive" }
             for orpheus_platform, creds_from_file in file_settings["modules"].items():
                 gui_platform = platform_map_from_orpheus.get(orpheus_platform)
                 if gui_platform and gui_platform in DEFAULT_SETTINGS["credentials"]:
@@ -8923,7 +8925,7 @@ def save_settings(show_confirmation: bool = True):
                       if section_key == "codec_conversion" and item_key == "conversion_flags":
                           continue
                       mapped_orpheus_updates["global"][section_key][item_key] = item_value
-    platform_map_to_orpheus = { "Bugs": "bugs", "Nugs": "nugs", "SoundCloud": "soundcloud", "TIDAL": "tidal", "Qobuz": "qobuz", "Deezer": "deezer", "Idagio": "idagio", "lrclib": "LRCLIB", "Napster": "napster", "Beatport": "beatport", "Musixmatch": "musixmatch", "Spotify": "spotify", "Apple Music": "applemusic", "Amazon Music": "amazonmusic", "YouTube": "youtube" }
+    platform_map_to_orpheus = { "Bugs": "bugs", "Nugs": "nugs", "SoundCloud": "soundcloud", "TIDAL": "tidal", "Qobuz": "qobuz", "Deezer": "deezer", "Idagio": "idagio", "lrclib": "LRCLIB", "Napster": "napster", "Beatport": "beatport", "Musixmatch": "musixmatch", "Spotify": "spotify", "Apple Music": "applemusic", "Amazon Music": "amazonmusic", "YouTube": "youtube", "Internet Archive": "internetarchive" }
     for gui_platform, creds in updated_gui_settings.get("credentials", {}).items():
         orpheus_platform = platform_map_to_orpheus.get(gui_platform)
         if not orpheus_platform:
@@ -14550,11 +14552,51 @@ def _relevance_score(query, result):
     return score
 
 
+_ALWAYS_LOSSY_PLATFORMS = {"youtube", "soundcloud", "spotify"}
+_QUALITY_RANK = {"Hi-res": 3, "Lossless": 2, "Lossy": 1}
+
+
+def _source_quality_label(result):
+    """OliPheus: 'Hi-res', 'Lossless' or 'Lossy' from what the service reports; None when unknown."""
+    text = str(result.get('quality') or '').lower()
+    if re.search(r"hi[\s_-]?res|24[\s-]?bit|\b24/|\b(88|96|176|192)(\.\d)?\s*k?hz|\bmax\b", text):
+        return "Hi-res"
+    if re.search(r"flac|alac|lossless|16[\s-]?bit|\bwav\b|aiff", text):
+        return "Lossless"
+    if re.search(r"\bmp3\b|\baac\b|opus|vorbis|\bogg\b|\d+\s*kbps|\blossy\b", text):
+        return "Lossy"
+    if str(result.get('platform') or '').lower().replace(" ", "") in _ALWAYS_LOSSY_PLATFORMS:
+        return "Lossy"
+    return None
+
+
 def _sort_results_by_relevance(query, results):
-    """Sort results list in place by relevance to query (best match first)."""
-    if not query or not results:
+    """Sort results list in place by relevance to query (best match first).
+
+    OliPheus: also labels each result's source quality, and among similarly relevant
+    results puts the best source first. Relevance still decides, so a lossless
+    wrong song never beats the right lossy one.
+    """
+    if not results:
         return
-    results.sort(key=lambda r: _relevance_score(query, r), reverse=True)
+    for r in results:
+        if not isinstance(r, dict):
+            continue
+        label = _source_quality_label(r)
+        r['source_quality'] = label
+        if label and label.lower() not in str(r.get('quality') or '').lower():
+            r['quality'] = f"{label} / {r['quality']}" if r.get('quality') else label
+    if not query:
+        return
+
+    def key(r):
+        score = _relevance_score(query, r)
+        rank = _QUALITY_RANK.get(r.get('source_quality'), 0) if isinstance(r, dict) else 0
+        # Bands of 25 points: the same song on two services lands in one band (artist spelling
+        # differs by a few points), while one extra matching title word (20 points) moves up a band.
+        return (int(score // 25), rank, score)
+
+    results.sort(key=key, reverse=True)
 
 
 def run_search_all_platforms_target(orpheus, platforms_list, search_type_str, query, gui_settings, session_id):
@@ -19318,7 +19360,7 @@ def update_search_platform_dropdown():
         # Platforms shown even before credentials are filled (login happens on first search/download)
         platforms_with_optional_credentials = [
             "YouTube", "Apple Music", "Amazon Music", "Deezer", "Qobuz", "Spotify",
-            "SoundCloud", "Beatport", "LRCLIB",
+            "SoundCloud", "Beatport", "LRCLIB", "Internet Archive",
         ]
 
         for platform_name_iter in base_available_platforms:
@@ -20188,6 +20230,7 @@ if __name__ == "__main__":
                     "force_login": False,
                 },
                 "LRCLIB": {},
+                "Internet Archive": {},
                 "YouTube": { "cookies_path": "./config/youtube-cookies.txt", "download_pause_seconds": 5, "download_mode": "sequential" }
             }
         }
@@ -22148,7 +22191,7 @@ Unnecessary Lossless-to-Lossless""",
         _zfill_var = settings_vars.get("globals", {}).get("formatting.enable_zfill")
         if isinstance(_zfill_var, tkinter.BooleanVar) and _template_preview_callbacks:
             _zfill_var.trace_add("write", lambda *a: [cb() for cb in _template_preview_callbacks])
-        credential_keys_for_settings_tabs = [pk for pk in installed_platform_keys if pk not in ["Musixmatch", "LRCLIB"]]        
+        credential_keys_for_settings_tabs = [pk for pk in installed_platform_keys if pk not in ["Musixmatch", "LRCLIB", "Internet Archive"]]        
         
         sorted_platform_keys_for_tabs = sorted(credential_keys_for_settings_tabs)
         for platform_key in sorted_platform_keys_for_tabs:
@@ -22320,6 +22363,7 @@ Unnecessary Lossless-to-Lossless""",
             ("Beatport", "https://github.com/bascurtiz/orpheusdl-beatport"),
             ("Deezer", "https://github.com/bascurtiz/OrpheusDL-deezer"),
             ("Genius", "https://github.com/Dniel97/orpheusdl-genius"),
+            ("Internet Archive", "https://github.com/StoutCrow/OliPheus/tree/main/olipheus_modules/internetarchive"),
             ("LRCLIB", "https://github.com/bascurtiz/orpheusdl-lrclib"),
             ("Musixmatch", "https://github.com/yarrm80s/orpheusdl-musixmatch"),
             ("Qobuz", "https://github.com/bascurtiz/orpheusdl-qobuz"),
