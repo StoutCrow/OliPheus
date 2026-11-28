@@ -82,7 +82,8 @@ def best_match(artist, title, duration_s, recordings):
         if rec.get("score", 0) < MIN_SCORE:
             continue
         got = _norm(rec.get("title"))
-        if not got or not (got == want or (len(got) > 3 and got in want)):
+        # Exact, or the video title is the song plus a little extra ('... radio edit'), not a short word inside it.
+        if not got or not (got == want or (got in want and len(got) * 2 >= len(want))):
             continue
         length = rec.get("length")
         if duration_s and length:
@@ -183,4 +184,8 @@ if __name__ == "__main__":
     assert best_match("Kevin MacLeod", "Monkeys Spinning Monkeys", 200, recs) is None  # duration off
     assert best_match("Someone Else", "Monkeys Spinning Monkeys", 130, recs) is None  # artist off
     assert best_match("Kevin MacLeod", "Other Song", 130, recs) is None  # title off
+    short = [{"score": 100, "title": "Love", "length": 130000, "artist-credit": [{"name": "Kevin MacLeod"}]}]
+    assert best_match("Kevin MacLeod", "Love Me Do Remastered 2009", 130, short) is None  # short word inside
+    edit = [{"score": 100, "title": "Around the World", "length": 240000, "artist-credit": [{"name": "Daft Punk"}]}]
+    assert best_match("Daft Punk", "Around the World (Radio Edit)", 238, edit)  # song plus a suffix
     print("self-test ok")

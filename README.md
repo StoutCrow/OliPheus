@@ -12,7 +12,7 @@ OliPheus is a fork of [OrpheusDL GUI](https://github.com/bascurtiz/OrpheusDL-GUI
 | Look | Blue accent on every button hover and on result headers; uppercase section labels | Accent only on the main action (Download, Search, Save); neutral hovers; sentence-case labels |
 | Dependencies | Tested on older Python | Runs on Python 3.14 with the latest packages (customtkinter 6) |
 | Name | OrpheusDL GUI | OliPheus (window title and About tab; About links to this fork and to upstream) |
-| Free source | — | **Internet Archive** module: search and download archive.org audio, limited to Creative Commons, public-domain and Live Music Archive items (often FLAC, sometimes 24-bit). No login. |
+| Free source | — | **Internet Archive** module: search and download archive.org audio from curated free-music collections only: the Live Music Archive (bands that allow taping; stream-only shows excluded) and Netlabels / Free Music Archive items with a Creative Commons licence. Open community uploads are excluded, because uploaders there can mislabel commercial albums as free. Often FLAC, sometimes 24-bit. No login. |
 | Metadata | YouTube and SoundCloud files tagged with the uploader's channel name | Title, artist, album, track number and date filled from [MusicBrainz](https://musicbrainz.org) when a confident match exists (score, title, artist and length must agree) |
 | Search results | Mixed order; quality shown only by some services | Each result labelled Hi-res, Lossless or Lossy; among similarly relevant results the best source comes first |
 

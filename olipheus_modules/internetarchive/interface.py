@@ -1,7 +1,8 @@
 """OrpheusDL module for the Internet Archive (archive.org), part of OliPheus.
 
-Only openly licensed audio is offered: items with a Creative Commons or public-domain
-licence, plus the Live Music Archive (collection etree, taper-friendly bands).
+Only curated free music is offered: Netlabels and Free Music Archive items with a
+Creative Commons licence, and the Live Music Archive (etree; bands that allow taping),
+minus stream-only items. See OPEN_FILTER and is_open().
 An item is an album; its original audio files are the tracks. FLAC is preferred,
 then MP3, then Ogg Vorbis. No login needed.
 """
@@ -13,7 +14,17 @@ import requests
 from utils.models import *
 
 USER_AGENT = "OliPheus/2.0.3 ( https://github.com/StoutCrow/OliPheus )"
-OPEN_FILTER = "(licenseurl:*creativecommons.org* OR licenseurl:*publicdomain* OR collection:etree)"
+# Only curated free-music collections. Open "community" uploads are excluded: there the uploader
+# picks the licence, and commercial albums show up marked Creative Commons. The Live Music Archive
+# (etree) holds bands that allow taping and trading; its stream_only items (e.g. Grateful Dead
+# soundboards) may be streamed but not downloaded, so they are excluded too.
+TRUSTED_CC_COLLECTIONS = {"netlabels", "freemusicarchive"}
+LIVE_MUSIC_ARCHIVE = "etree"
+OPEN_FILTER = (
+    "(mediatype:audio OR mediatype:etree) AND -collection:stream_only AND "
+    "((collection:(netlabels OR freemusicarchive) AND licenseurl:*creativecommons.org*) OR collection:etree)"
+)
+MAX_CACHED_ITEMS = 64
 FORMATS = {  # IA format name -> (codec, preference; lower is better)
     "24bit Flac": (CodecEnum.FLAC, 0),
     "Flac": (CodecEnum.FLAC, 1),
@@ -37,15 +48,33 @@ module_information = ModuleInformation(
 )
 
 
+def _collections(meta):
+    c = meta.get("collection") or []
+    return set(c if isinstance(c, list) else [c])
+
+
+def is_open(meta):
+    """True only for items OliPheus may download: see OPEN_FILTER (same rules, checked per item)."""
+    cols = _collections(meta)
+    if "stream_only" in cols:
+        return False
+    if LIVE_MUSIC_ARCHIVE in cols:
+        return True
+    return bool(cols & TRUSTED_CC_COLLECTIONS) and (licence_label(meta) or "").startswith(("CC ", "Public"))
+
+
 def licence_label(meta):
-    url = (meta.get("licenseurl") or "").lower()
-    if "publicdomain" in url:
-        return "Public domain"
-    m = re.search(r"licenses/([a-z\-]+)/([\d.]+)", url)
-    if m:
-        return f"CC {m.group(1).upper()} {m.group(2)}"
-    collections = meta.get("collection") or []
-    if "etree" in (collections if isinstance(collections, list) else [collections]):
+    """Short licence name for display, or None when there is none."""
+    url = _first(meta.get("licenseurl")) or ""
+    host = urllib.parse.urlparse(url.strip().lower()).netloc
+    if host in ("creativecommons.org", "www.creativecommons.org"):
+        path = urllib.parse.urlparse(url.lower()).path
+        if path.startswith("/publicdomain/"):
+            return "Public domain"
+        m = re.match(r"/licenses/([a-z\-]+)/([\d.]+)", path)
+        if m:
+            return f"CC {m.group(1).upper()} {m.group(2)}"
+    if LIVE_MUSIC_ARCHIVE in _collections(meta):
         return "Live Music Archive"
     return None
 
@@ -90,10 +119,14 @@ class ModuleInterface:
     # ---- archive.org API ----
     def _search(self, query, rows, fields=("identifier", "title", "creator", "year", "date", "licenseurl", "format", "collection")):
         words = query.split() if isinstance(query, str) else query
-        words = [re.sub(r'[():"\\*?\[\]{}^~!]', "", w) for w in words]
+        # Quote each word so user text (AND, -x, AC/DC, ...) is never read as search syntax.
+        words = [re.sub(r'["\\]', "", w) for w in words]
+        words = [w for w in words if re.search(r"\w", w)]
+        if not words:
+            return []
         # Every word must appear in the item's title or creator.
-        match = " AND ".join(f"(title:({w}) OR creator:({w}))" for w in words if w)
-        q = f"{match} AND mediatype:audio AND -collection:podcasts AND {OPEN_FILTER}"
+        match = " AND ".join(f'(title:"{w}" OR creator:"{w}")' for w in words)
+        q = f"{match} AND {OPEN_FILTER}"
         params = [("q", q), ("rows", str(rows)), ("output", "json"), ("sort[]", "downloads desc")] + [("fl[]", f) for f in fields]
         r = self.http.get("https://archive.org/advancedsearch.php", params=params, timeout=20)
         r.raise_for_status()
@@ -106,9 +139,12 @@ class ModuleInterface:
             data = r.json()
             if not data.get("metadata"):
                 raise self.module_controller.module_error(f"Internet Archive item not found: {identifier}")
-            if not licence_label(data["metadata"]):
+            if not is_open(data["metadata"]):
                 raise self.module_controller.module_error(
-                    f"{identifier} is not openly licensed (no Creative Commons, public-domain or Live Music Archive tag), so OliPheus skips it.")
+                    f"{identifier} is not in a free-music collection OliPheus trusts (Live Music Archive, "
+                    "Netlabels or Free Music Archive with a Creative Commons licence), or is stream-only, so it is skipped.")
+            if len(self._items) >= MAX_CACHED_ITEMS:
+                self._items.clear()  # live shows can have large metadata; keep a long GUI session's memory flat
             self._items[identifier] = data
         return self._items[identifier]
 
@@ -135,10 +171,11 @@ class ModuleInterface:
                     out.append(SearchResult(result_id=name, name=name))
             return out[:limit]
         if query_type is DownloadTypeEnum.track:
-            # archive.org searches items, not songs. Find items using as many leading words as
-            # match (e.g. 'kevin macleod'), then keep songs whose title has the rest ('canon').
+            # archive.org searches items, not songs. Find items using the leading words
+            # (e.g. 'kevin macleod'), then keep songs whose title has the rest ('canon').
+            # At most 3 tries (all words, first two, first one) to keep 'All' searches fast.
             words = query.split()
-            for k in range(len(words), 0, -1):
+            for k in sorted({len(words), min(2, len(words)), 1} - {0}, reverse=True):
                 out = self._track_results(self._search(words[:k], 3), [w.lower() for w in words[k:]], limit)
                 if out:
                     return out
