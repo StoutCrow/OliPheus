@@ -12,6 +12,7 @@ import re
 import threading
 import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -51,15 +52,21 @@ def parse_title(title, uploader):
     return artist, t
 
 
-def _mb_get(query):
+def _mb_get(query, retry=True):
     with _mb_lock:
         wait = 1.1 - (time.monotonic() - _mb_last[0])
         if wait > 0:
             time.sleep(wait)
         _mb_last[0] = time.monotonic()
     req = urllib.request.Request(MB_URL + urllib.parse.quote(query), headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=8) as r:
-        return json.load(r).get("recordings", [])
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            return json.load(r).get("recordings", [])
+    except urllib.error.HTTPError as e:
+        if e.code == 503 and retry:  # MusicBrainz is busy or rate-limiting: one slower retry
+            time.sleep(3)
+            return _mb_get(query, retry=False)
+        raise
 
 
 def _q(s):

@@ -13775,6 +13775,10 @@ def display_results(results):
                         res_id
                     )
                 else:
+                    # OliPheus: show the source-quality label in the column only; the stored
+                    # 'additional' stays as the service gave it (other code parses it).
+                    _label = result.get('source_quality')
+                    _shown = additional_str if not _label or _label.lower() in additional_str.lower() else (f"{_label} / {additional_str}" if additional_str else _label)
                     values = (
                         preview_icon,
                         str(item_number),
@@ -13782,7 +13786,7 @@ def display_results(results):
                         artist_str,
                         duration_str,
                         year,
-                        _format_additional_column(additional_str, row_platform),
+                        _format_additional_column(_shown, row_platform),
                         explicit,
                         res_id
                     )
@@ -14582,10 +14586,7 @@ def _sort_results_by_relevance(query, results):
     for r in results:
         if not isinstance(r, dict):
             continue
-        label = _source_quality_label(r)
-        r['source_quality'] = label
-        if label and label.lower() not in str(r.get('quality') or '').lower():
-            r['quality'] = f"{label} / {r['quality']}" if r.get('quality') else label
+        r['source_quality'] = _source_quality_label(r)  # shown by display_results; 'quality' is left as is
     if not query:
         return
 
