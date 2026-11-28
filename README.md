@@ -12,6 +12,9 @@ OliPheus is a fork of [OrpheusDL GUI](https://github.com/bascurtiz/OrpheusDL-GUI
 | Look | Blue accent on every button hover and on result headers; uppercase section labels | Accent only on the main action (Download, Search, Save); neutral hovers; sentence-case labels |
 | Dependencies | Tested on older Python | Runs on Python 3.14 with the latest packages (customtkinter 6) |
 | Name | OrpheusDL GUI | OliPheus (window title and About tab; About links to this fork and to upstream) |
+| Free source | — | **Internet Archive** module: search and download archive.org audio, limited to Creative Commons, public-domain and Live Music Archive items (often FLAC, sometimes 24-bit). No login. |
+| Metadata | YouTube and SoundCloud files tagged with the uploader's channel name | Title, artist, album, track number and date filled from [MusicBrainz](https://musicbrainz.org) when a confident match exists (score, title, artist and length must agree) |
+| Search results | Mixed order; quality shown only by some services | Each result labelled Hi-res, Lossless or Lossy; among similarly relevant results the best source comes first |
 
 Unchanged on purpose: the settings folder, the single-instance lock and the update checker still use the upstream names, so OliPheus and OrpheusDL GUI share settings. The update checker still compares against upstream releases: its installers install OrpheusDL GUI, not OliPheus.
 
@@ -34,6 +37,8 @@ OliPheus runs from source:
 5. Create a virtual environment: `python3 -m venv venv`
 6. Activate the virtual environment: `source venv/bin/activate`
 7. Install the required dependencies: `pip3 install -r requirements-gui.txt`, then the two extras the GUI needs to start: `pip3 install --no-deps --target vendor/librespot git+https://github.com/kokarare1212/librespot-python` and `pip3 install unplayplay==0.0.9`
+   - For the Internet Archive module, copy `olipheus_modules/internetarchive` into OrpheusDL's `modules` folder (or link it there).
+   - For synced lyrics on every service, set Settings > Global > Module defaults > Lyrics to `lrclib`.
 8. Ensure **FFmpeg** is installed (usually includes `ffplay`).
    - Ubuntu/Debian: `sudo apt install ffmpeg`
    - Fedora: `sudo dnf install ffmpeg`
@@ -43,7 +48,7 @@ OliPheus runs from source:
 
 ## Use with Claude (MCP server)
 
-`orpheus_mcp.py` is an MCP server with two tools, `search` and `download`. It runs `orpheus.py` from the same folder, so it uses the same `config/settings.json` and logins as the GUI.
+`orpheus_mcp.py` is an MCP server with two tools, `search` and `download`. It runs `orpheus.py` through `olipheus_cli.py` (which applies the same MusicBrainz cleanup as the GUI) from the same folder, so it uses the same `config/settings.json` and logins as the GUI.
 
 1. Install the MCP SDK: `pip install -r requirements-mcp.txt`
 2. Add it to your MCP client. For Claude Code, put a `.mcp.json` in this folder:
