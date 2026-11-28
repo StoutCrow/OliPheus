@@ -166,6 +166,71 @@ def _wrap(cls):
     cls.get_track_info = get_track_info
 
 
+FLAC_16_KEY = "flac_16bit_44khz"
+
+
+def needs_cd_quality(bits, rate):
+    """True when a FLAC is above 16-bit/44.1 kHz (some portable players cannot play it)."""
+    return (bits or 16) > 16 or (rate or 44100) > 44100
+
+
+def to_cd_quality(path, ffmpeg="ffmpeg", compression_level=5):
+    """Rewrite a FLAC in place as 16-bit/44.1 kHz with dither. Returns True if it changed."""
+    import os
+    import subprocess
+    from mutagen.flac import FLAC
+    info = FLAC(path).info
+    if not needs_cd_quality(info.bits_per_sample, info.sample_rate):
+        return False
+    tmp = path + ".olipheus16.flac"
+    cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", path, "-map", "0:a",
+           "-af", "aresample=out_sample_rate=44100:out_sample_fmt=s16:dither_method=triangular",
+           "-c:a", "flac", "-sample_fmt", "s16", "-compression_level", str(compression_level), tmp]
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, timeout=600)
+        os.replace(tmp, path)  # tags and cover are written after this step
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    print(f"        Converted to 16-bit/44.1 kHz (was {info.bits_per_sample}-bit/{info.sample_rate / 1000:g} kHz)")
+    return True
+
+
+def _wrap_conversion(cls):
+    original = cls._convert_file_if_needed
+    if getattr(original, "_olipheus", False):
+        return
+
+    def _convert_file_if_needed(self, file_path, track_info, d_print):
+        result = original(self, file_path, track_info, d_print)
+        conv = (self.global_settings or {}).get("codec_conversion", {}) or {}
+        path = result[0]
+        if conv.get(FLAC_16_KEY) and path and str(path).lower().endswith(".flac"):
+            try:
+                level = (conv.get("conversion_flags", {}).get("flac", {}) or {}).get("compression_level", 5)
+                to_cd_quality(path, (conv.get("ffmpeg_path") or "ffmpeg").strip() or "ffmpeg", level)
+            except Exception as e:  # keep the original hi-res file rather than lose the track
+                print(f"        16-bit conversion failed, kept original: {e}")
+        return result
+
+    _convert_file_if_needed._olipheus = True
+    cls._convert_file_if_needed = _convert_file_if_needed
+
+
+def _add_setting_default(cls):
+    # OrpheusDL rewrites settings.json from its defaults and drops unknown keys.
+    original = cls.update_module_storage
+    if getattr(original, "_olipheus", False):
+        return
+
+    def update_module_storage(self):
+        self.default_global_settings.setdefault("codec_conversion", {}).setdefault(FLAC_16_KEY, False)
+        return original(self)
+
+    update_module_storage._olipheus = True
+    cls.update_module_storage = update_module_storage
+
+
 def apply():
     import importlib
     for name in ENRICH_MODULES:
@@ -173,6 +238,10 @@ def apply():
             _wrap(importlib.import_module(f"modules.{name}.interface").ModuleInterface)
         except Exception:
             pass  # module not installed
+    from orpheus.core import Orpheus
+    from orpheus.music_downloader import Downloader
+    _add_setting_default(Orpheus)
+    _wrap_conversion(Downloader)
 
 
 if __name__ == "__main__":
@@ -188,4 +257,6 @@ if __name__ == "__main__":
     assert best_match("Kevin MacLeod", "Love Me Do Remastered 2009", 130, short) is None  # short word inside
     edit = [{"score": 100, "title": "Around the World", "length": 240000, "artist-credit": [{"name": "Daft Punk"}]}]
     assert best_match("Daft Punk", "Around the World (Radio Edit)", 238, edit)  # song plus a suffix
+    assert needs_cd_quality(24, 96000) and needs_cd_quality(24, 44100) and needs_cd_quality(16, 48000)
+    assert not needs_cd_quality(16, 44100) and not needs_cd_quality(None, None)
     print("self-test ok")

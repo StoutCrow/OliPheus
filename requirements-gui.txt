@@ -5,3 +5,5 @@ packaging
 pywinstyles
 pystray
 six
+# Apple Music module imports gamdl.downloader, which gamdl 4.x removed
+gamdl==3.9.1

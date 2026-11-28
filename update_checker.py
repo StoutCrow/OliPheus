@@ -24,9 +24,10 @@ import customtkinter
 import tkinter
 
 # --- Configuration ---
-# Replace with your actual GitHub username and repository name
-GITHUB_REPO_OWNER = "bascurtiz"
-GITHUB_REPO_NAME = "OrpheusDL-GUI"
+# OliPheus releases, not upstream: upstream's installer would replace OliPheus.
+# Versions compare against gui.__version__, so tag OliPheus releases above it.
+GITHUB_REPO_OWNER = "StoutCrow"
+GITHUB_REPO_NAME = "OliPheus"
 GITHUB_API_URL = f"https://api.github.com/repos/{GITHUB_REPO_OWNER}/{GITHUB_REPO_NAME}/releases/latest"
 RELEASES_PAGE_URL = f"https://github.com/{GITHUB_REPO_OWNER}/{GITHUB_REPO_NAME}/releases"
 

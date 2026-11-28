@@ -8623,6 +8623,7 @@ _KNOWN_TEMPLATE_VARIABLES = frozenset({
 # belongs to is part of the label, so "folder format" vs "filename" is obvious
 # (e.g. Album folder format vs Track filename).
 _FORMATTING_FIELD_LABELS = {
+    "flac_16bit_44khz": "FLAC as 16-bit/44.1 kHz",
     "discography_format": "Discography folder format",
     "album_format": "Album folder format",
     "playlist_format": "Playlist folder format",
@@ -20182,6 +20183,7 @@ if __name__ == "__main__":
                     "conversion_keep_original": False,
                     "ffmpeg_path": "ffmpeg",
                     "enable_undesirable_conversions": False,
+                    "flac_16bit_44khz": False,
                     "hide_ffmpeg_warning": False,
                 },
                 "advanced": {
@@ -21315,6 +21317,7 @@ Lossless-to-Lossy (if not preferred)
 Unnecessary Lossless-to-Lossless""",
             "general.ignore_existing_files": "Skips downloading a track only when its exact target file path already exists.\nDifferent album editions (e.g. Standard vs Deluxe) are saved to separate folders when they share a name, so one edition is not left half-skipped because of the other.\nWhen off, existing files at the same path are overwritten.",
             "general.reverify_existing_files": "When skipping existing files is enabled, re-checks each existing file's duration against the expected track duration.\nIf the durations don't match (e.g. a stale or untagged leftover from an older version), the file is removed and re-downloaded so its tags are refreshed.\nFiles whose duration matches are still skipped as usual.",
+            "codec_conversion.flac_16bit_44khz": "Save every FLAC as 16-bit/44.1 kHz (CD quality), with dither.\nTurn on if your portable player cannot play 24-bit or 96 kHz files.\nFiles already at 16-bit/44.1 kHz are left unchanged.",
             "codec_conversion.hide_ffmpeg_warning": "Hide the warning message that appears when FFmpeg is not found on the system.",
             "codec_conversion.conversion_flags.aac.audio_bitrate": "Set AAC audio bitrate. Higher is better quality but larger file. Options: 128k, 192k, 256k, 320k.",
             "codec_conversion.conversion_flags.flac.compression_level": "Set FLAC compression level (0-8). Higher level means smaller file but slower encoding, 0 is fastest, 8 is smallest.",

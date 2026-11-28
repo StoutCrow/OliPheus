@@ -15,8 +15,11 @@ OliPheus is a fork of [OrpheusDL GUI](https://github.com/bascurtiz/OrpheusDL-GUI
 | Free source | — | **Internet Archive** module: search and download archive.org audio from curated free-music collections only: the Live Music Archive (bands that allow taping; stream-only shows excluded) and Netlabels / Free Music Archive items with a Creative Commons licence. Open community uploads are excluded, because uploaders there can mislabel commercial albums as free. Often FLAC, sometimes 24-bit. No login. |
 | Metadata | YouTube and SoundCloud files tagged with the uploader's channel name | Title, artist, album, track number and date filled from [MusicBrainz](https://musicbrainz.org) when a confident match exists (score, title, artist and length must agree) |
 | Search results | Mixed order; quality shown only by some services | Each result labelled Hi-res, Lossless or Lossy; among similarly relevant results the best source comes first |
+| Portable players | Hi-res FLAC saved as is | Optional **FLAC as 16-bit/44.1 kHz** setting (Settings, codec conversion): hi-res FLAC is dithered down to CD quality for players that cannot play 24-bit or 96 kHz files |
+| Apple Music | Breaks with gamdl 4.x (`No module named 'gamdl.downloader'`) | `requirements-gui.txt` pins `gamdl==3.9.1` |
+| Updates | Checks upstream releases, whose installers replace the app with OrpheusDL GUI | Checks [OliPheus releases](https://github.com/StoutCrow/OliPheus/releases) |
 
-Unchanged on purpose: the settings folder, the single-instance lock and the update checker still use the upstream names, so OliPheus and OrpheusDL GUI share settings. The update checker still compares against upstream releases: its installers install OrpheusDL GUI, not OliPheus.
+Unchanged on purpose: the settings folder and the single-instance lock still use the upstream names, so OliPheus and OrpheusDL GUI share settings.
 
 ## Original project
 
