@@ -66,6 +66,37 @@ def encode(text):
         return text.encode("utf-8-sig")
 
 
+MIN_SONGS = 2  # a genre with fewer songs is folded into its parent genre, or "Other"
+WORD_ALIASES = {"alt": "alternative", "rnb": "rb"}
+
+
+def genre_key(name):
+    """'Alt. Rock' and 'Alternative Rock' -> 'alternativerock'; 'Hip Hop' and 'Hip-Hop' -> 'hiphop'."""
+    return "".join(WORD_ALIASES.get(w, w) for w in re.findall(r"[a-z0-9]+", name.lower()))
+
+
+def tidy(genres):
+    """Merge spellings of one genre, then fold small genres into a parent ('Bedroom Pop' -> 'Pop').
+
+    genres: {name: [(sort key, rel path)]}. Returns {display name: set of (sort key, rel path)}.
+    """
+    merged = {}  # key -> {display: items}
+    for name, items in genres.items():
+        merged.setdefault(genre_key(name), {}).setdefault(name, []).extend(items)
+    groups = {}
+    for key, variants in merged.items():
+        display = max(variants, key=lambda v: (len(variants[v]), not v.islower()))  # most-used spelling
+        groups[key] = (display, set().union(*map(set, variants.values())))
+    big = {k for k, (_, items) in groups.items() if len({rel for _, rel in items}) >= MIN_SONGS}
+    out = {}
+    for key, (display, items) in groups.items():
+        if key not in big:
+            parents = [p for p in big if p != key and key.endswith(p)]
+            display = groups[max(parents, key=len)][0] if parents else "Other"
+        out.setdefault(display, set()).update(items)
+    return out
+
+
 def build(folder):
     genres = {}  # lower-case genre -> (display name, [(sort key, relative path)])
     untagged = 0
@@ -86,10 +117,11 @@ def build(folder):
                     genres[g.lower()] = (g, items)  # prefer "Rock" over "rock" for the file name
                 items.append((track["sort"], rel))
 
+    playlists = tidy({display: items for display, items in genres.values()})
     written = set()
-    for display, items in genres.values():
+    for display, items in playlists.items():
         fname = PREFIX + safe_name(display) + ".m3u"
-        lines = [rel for _, rel in sorted(set(items))]
+        lines = list(dict.fromkeys(rel for _, rel in sorted(items)))
         data = encode("\r\n".join(lines) + "\r\n")
         target = os.path.join(folder, fname)
         if not (os.path.isfile(target) and open(target, "rb").read() == data):
@@ -100,10 +132,23 @@ def build(folder):
     for name in os.listdir(folder):
         if name.startswith(PREFIX) and name.lower().endswith(".m3u") and name.lower() not in written:
             os.remove(os.path.join(folder, name))
-    return {display: len(items) for display, items in genres.values()}, untagged
+    return {display: len(items) for display, items in playlists.items()}, untagged
+
+
+def _self_test():
+    s = lambda *rels: [((r,), r) for r in rels]
+    got = tidy({"Alt. Rock": s("a", "b"), "Alternative Rock": s("c", "d", "e"), "Hip Hop": s("f"),
+                "Hip-Hop": s("g", "h"), "Alternative Hip Hop": s("i"), "Bedroom Pop": s("j"),
+                "Pop": s("k", "l"), "Trap Metal": s("m")})
+    names = {k: sorted(r for _, r in v) for k, v in got.items()}
+    assert names == {"Alternative Rock": ["a", "b", "c", "d", "e"], "Hip-Hop": ["f", "g", "h", "i"],
+                     "Pop": ["j", "k", "l"], "Other": ["m"]}, names
+    print("self-test ok")
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--self-test"]:
+        sys.exit(_self_test())
     if len(sys.argv) != 2 or not os.path.isdir(sys.argv[1]):
         sys.exit(__doc__)
     counts, untagged = build(sys.argv[1])
