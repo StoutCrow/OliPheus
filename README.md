@@ -17,6 +17,7 @@ OliPheus is a fork of [OrpheusDL GUI](https://github.com/bascurtiz/OrpheusDL-GUI
 | Search results | Mixed order; quality shown only by some services | Each result labelled Hi-res, Lossless or Lossy; among similarly relevant results the best source comes first |
 | Portable players | Hi-res FLAC saved as is | Optional **FLAC as 16-bit/44.1 kHz** setting (Settings, codec conversion): hi-res FLAC is dithered down to CD quality for players that cannot play 24-bit or 96 kHz files |
 | MP3 player folder | — | Optional **MP3 player folder** setting (Settings, codec conversion): each newly downloaded track and its `.lrc` lyrics are also copied there, in the same subfolders, so a Syncthing folder can send only those to your player |
+| Genre playlists | — | `player_playlists.py <folder>` writes one `Genre - <name>.m3u` per genre tag at the top of a player folder (relative paths, album order) and removes ones whose genre is gone |
 | Syncthing | Tracks are written straight into the download folder, so a synced folder can send half-downloaded files | Each download is written as `~syncthing~<name>.olipheus.tmp` (a name Syncthing never syncs) and renamed when complete, so synced devices only receive whole tracks. No Syncthing setup needed |
 | Apple Music | Breaks with gamdl 4.x (`No module named 'gamdl.downloader'`) | `requirements-gui.txt` pins `gamdl==3.9.1` |
 | Updates | Checks upstream releases, whose installers replace the app with OrpheusDL GUI | Checks [OliPheus releases](https://github.com/StoutCrow/OliPheus/releases) |
