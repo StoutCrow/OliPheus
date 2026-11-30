@@ -6,6 +6,10 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 block_cipher = None
 
+# librespot's generated _pb2 files predate protobuf 4; without this, importing it
+# while collecting submodules fails. gui.py sets the same at runtime.
+os.environ.setdefault('PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION', 'python')
+
 # Resolve paths relative to the spec file. PyInstaller injects SPECPATH (spec dir); __file__ is not set when spec runs.
 try:
     SPEC_DIR = os.path.abspath(SPECPATH)
@@ -25,8 +29,9 @@ cap_datas, cap_binaries, cap_hiddenimports = collect_all('capstone')
 
 # Collect votify and its missing dependencies
 voti_datas, voti_binaries, voti_hiddenimports = collect_all('votify')
-dc_datas, dc_binaries, dc_hiddenimports = collect_all('dataclass-click')
-iq_datas, iq_binaries, iq_hiddenimports = collect_all('inquirerpy')
+# Import names, not pip names (pip: dataclass-click, inquirerpy)
+dc_datas, dc_binaries, dc_hiddenimports = collect_all('dataclass_click')
+iq_datas, iq_binaries, iq_hiddenimports = collect_all('InquirerPy')
 _tkdnd_datas, _tkdnd_binaries, _tkdnd_hiddenimports = collect_all('tkinterdnd2')
 structlog_datas, structlog_binaries, structlog_hiddenimports = collect_all('structlog')
 httpx_retries_datas, httpx_retries_binaries, httpx_retries_hiddenimports = collect_all('httpx_retries')
@@ -273,8 +278,8 @@ a = Analysis(
         'Crypto.Cipher.AES',
         'Crypto.Util',
         'Crypto.Util.Counter',
-        'dataclass-click',
-        'inquirerpy',
+        'dataclass_click',
+        'InquirerPy',
         'click',
         'pfzy',                     # Dependency for inquirerpy
         'prompt_toolkit',            # Dependency for inquirerpy
