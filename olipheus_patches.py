@@ -3,7 +3,8 @@
 apply() wraps get_track_info on services with thin metadata (YouTube, SoundCloud)
 and fills in title, artist, album, track number and date from
 MusicBrainz when a confident match exists. Lyrics, filenames and tags all come
-from that track info, so they all benefit.
+from that track info, so they all benefit. It also refreshes SoundCloud's rotating
+public client_id on a 401, and files album-less tracks as their own single.
 
 Used by gui.py and olipheus_cli.py (which Claude's MCP server runs).
 """
@@ -355,6 +356,56 @@ def _add_setting_default(cls):
     cls.update_module_storage = update_module_storage
 
 
+def _album_fallback(original):
+    # A path template with {album} crashed for tracks with no album (YouTube with no
+    # MusicBrainz match): file those as their own single instead.
+    if getattr(original, "_olipheus", False):
+        return original
+
+    def _format_path_template(template, tags, setting_name):
+        if "{album}" in template and not tags.get("album"):
+            tags = {**tags, "album": tags.get("name", "")}
+        return original(template, tags, setting_name)
+
+    _format_path_template._olipheus = True
+    return _format_path_template
+
+
+def fetch_soundcloud_client_id(session, headers):
+    """Scrape the current public web client_id from soundcloud.com's JS bundles."""
+    page = session.get("https://soundcloud.com/", headers=headers).text
+    for src in reversed(re.findall(r'<script[^>]+src="(https://a-v2\.sndcdn\.com/assets/[^"]+\.js)"', page)):
+        m = re.search(r'client_id\s*[:=]\s*"([0-9A-Za-z]{32})"', session.get(src).text)
+        if m:
+            return m.group(1)
+    return None
+
+
+def _wrap_soundcloud(cls):
+    # The module ships a hardcoded client_id that SoundCloud rotates; on a 401, fetch
+    # the current one and retry once.
+    original = cls._get
+    if getattr(original, "_olipheus", False):
+        return
+
+    def _get(self, url, params=None):
+        try:
+            return original(self, url, params)
+        except Exception as e:
+            if "(401)" not in str(e):
+                raise
+            new_id = fetch_soundcloud_client_id(self.s, self._headers())
+            if not new_id or new_id == self.client_id:
+                raise
+            if params is not None and params.get("client_id") == self.client_id:
+                params["client_id"] = new_id
+            self.client_id = new_id
+            return original(self, url, params)
+
+    _get._olipheus = True
+    cls._get = _get
+
+
 def apply():
     import importlib
     for name in ENRICH_MODULES:
@@ -362,9 +413,14 @@ def apply():
             _wrap(importlib.import_module(f"modules.{name}.interface").ModuleInterface)
         except Exception:
             pass  # module not installed
+    try:
+        _wrap_soundcloud(importlib.import_module("modules.soundcloud.soundcloud_api").SoundCloudWebAPI)
+    except Exception:
+        pass  # module not installed
     from orpheus.core import Orpheus
     from orpheus import music_downloader
     import utils.utils
+    music_downloader._format_path_template = _album_fallback(music_downloader._format_path_template)
     _add_setting_default(Orpheus)
     _wrap_conversion(music_downloader.Downloader)
     _wrap_player_copy(music_downloader.Downloader)
