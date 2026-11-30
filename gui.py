@@ -2155,6 +2155,44 @@ def get_searchable_platforms(settings, installed_platform_keys, app_path):
             configured.append(platform_name)
     return sorted(configured)
 
+
+def _loginstorage_session(app_path, module):
+    """Saved default session dict for a module in loginstorage.bin, or {}."""
+    try:
+        import pickle
+        with open(os.path.join(app_path, "config", "loginstorage.bin"), "rb") as f:
+            return pickle.load(f)["modules"][module]["sessions"]["default"] or {}
+    except Exception:
+        return {}
+
+
+def _platform_is_set_up(name, settings, app_path):
+    """True when downloads can work: the platform needs no login, or a login is saved."""
+    if name in ("YouTube", "SoundCloud", "Internet Archive"):
+        return True
+    c = ((settings or {}).get("credentials", {}) or {}).get(name, {}) or {}
+
+    def filled(*keys):
+        return all(str(c.get(k, "") or "").strip() for k in keys)
+
+    if name == "Deezer":
+        return filled("arl") or filled("email", "password")
+    if name == "Qobuz":
+        return filled("username", "password") or filled("user_id", "auth_token")
+    if name == "Beatport":
+        return filled("username", "password")
+    if name == "Apple Music":
+        cookies = str(c.get("cookies_path", "") or "").strip()
+        return filled("media_user_token") or bool(cookies and os.path.isfile(os.path.join(app_path or "", cookies)))
+    if name == "Amazon Music":
+        return _amazonmusic_has_loginstorage(app_path)
+    if name == "Spotify":
+        return (os.path.isfile(os.path.join(app_path or "", "config", "credentials.json"))
+                or os.path.isdir(os.path.join(app_path or "", "config", "spotify")))
+    if name == "TIDAL":
+        return bool(_loginstorage_session(app_path, "tidal").get("custom_data"))
+    return False
+
 def round_corners(image, radius):
     """Add rounded corners to an image using a mask."""
     from PIL import Image, ImageDraw
@@ -13524,6 +13562,13 @@ def _update_atmos_filter_visibility(*args):
             else:
                 atmos_filter_frame.grid_remove()
 
+        # All: only search services that are set up
+        if 'only_set_up_frame' in globals() and only_set_up_frame and only_set_up_frame.winfo_exists():
+            if platform == "all":
+                only_set_up_frame.grid(row=1, column=0, sticky="w", pady=(4, 0))
+            else:
+                only_set_up_frame.grid_remove()
+
         # Amazon Music: spatial (360RA + Atmos) checkbox
         if 'amazon_spatial_filter_frame' in globals() and amazon_spatial_filter_frame and amazon_spatial_filter_frame.winfo_exists():
             if platform in ("amazonmusic", "amazon music") and "artist" not in current_type:
@@ -14821,7 +14866,11 @@ def start_search():
         search_process_active = True
         set_ui_state_searching(True)
         if platform_name == "All":
-            platforms_list = get_searchable_platforms(current_settings, installed_platform_keys or [], get_data_directory() or application_path)
+            data_dir = get_data_directory() or application_path
+            platforms_list = get_searchable_platforms(current_settings, installed_platform_keys or [], data_dir)
+            only_set_up = globals().get("only_set_up_var")
+            if only_set_up is not None and only_set_up.get():
+                platforms_list = [p for p in platforms_list if _platform_is_set_up(p, current_settings, data_dir)]
             if not platforms_list:
                 set_ui_state_searching(False)
                 search_process_active = False
@@ -20794,6 +20843,20 @@ if __name__ == "__main__":
         globals()["atmos_filter_var"] = atmos_filter_var
         globals()["atmos_filter_frame"] = atmos_filter_frame
         globals()["atmos_filter_checkbox"] = atmos_filter_checkbox
+        # ALL: limit "All" search to services that need no login or have one saved
+        only_set_up_var = tkinter.BooleanVar(value=True)
+        only_set_up_frame = customtkinter.CTkFrame(search_input_frame, fg_color="transparent", height=1)
+        only_set_up_checkbox = customtkinter.CTkCheckBox(only_set_up_frame, text="Only services that are set up", variable=only_set_up_var, width=24, height=22, checkbox_width=18, checkbox_height=18, font=("Segoe UI", 11), text_color=CONTEXT_MENU_TEXT_COLOR, command=lambda: app.focus_set())
+        only_set_up_checkbox.pack(side="left")
+        CTkToolTip(
+            only_set_up_checkbox,
+            message="Search only services you can download from:\nones that need no login (YouTube, SoundCloud, Internet Archive)\nand ones with a saved login.",
+            bg_color=TOOLTIP_MENU_BG,
+            text_color=WHITE_TEXT_COLOR,
+            padx=12, pady=12
+        )
+        globals()["only_set_up_var"] = only_set_up_var
+        globals()["only_set_up_frame"] = only_set_up_frame
         # AMAZON SPATIAL filters: under search field; two independent sub-checkboxes
         # (360RA = Sony MHA1/MHM1, ATMOS = Dolby Atmos). At least one enabled keeps the
         # matching releases. Same visual style as the TIDAL ATMOS checkbox.
