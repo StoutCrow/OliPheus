@@ -1,15 +1,15 @@
 
-#define MyAppName "OrpheusDL GUI"
+#define MyAppName "OliPheus"
 #include "version.iss"
-#define MyAppPublisher "OrpheusDL"
-#define MyAppURL "https://github.com/bascurtiz/orpheusdl-gui"
+#define MyAppPublisher "StoutCrow"
+#define MyAppURL "https://github.com/StoutCrow/OliPheus"
 #define MyAppExeName "OrpheusDL_GUI.exe"
 #define SourcePath "..\..\dist"
 #define RepoDir "..\.."
 
 [Setup]
 
-AppId={{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}}
+AppId={{4A0418DE-9524-4F78-A9C6-4BAED7109DB6}}
 AppMutex=OrpheusDL-GUI-Mutex
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
@@ -21,7 +21,7 @@ UninstallDisplayIcon={app}\icon.ico
 UninstallDisplayName={#MyAppName}
 
 OutputDir=..\..\dist
-OutputBaseFilename=OrpheusDL_GUI-Setup-{#MyAppVersion}
+OutputBaseFilename=OliPheus-Setup-{#MyAppVersion}
 SetupIconFile=..\..\icon.ico
 WizardImageFile=wizard_image.bmp
 WizardSmallImageFile=wizard_small_image.bmp
@@ -45,7 +45,7 @@ Name: "custom"; Description: "Custom installation"; Flags: iscustom
 
 [Components]
 
-Name: "main"; Description: "OrpheusDL-GUI Core (required)"; Types: full compact custom; Flags: fixed
+Name: "main"; Description: "OliPheus Core (required)"; Types: full compact custom; Flags: fixed
 
 Name: "ffmpeg"; Description: "FFmpeg (Included - Recommended for conversions)"; Types: full custom; Flags: fixed
 Name: "deno"; Description: "Deno (Required for YouTube module)"; Types: full custom; Flags: fixed
@@ -55,6 +55,7 @@ Name: "modules\amazonmusic"; Description: "Amazon Music support"; Types: full cu
 Name: "modules\applemusic"; Description: "Apple Music support"; Types: full custom
 Name: "modules\beatport"; Description: "Beatport support"; Types: full custom
 Name: "modules\deezer"; Description: "Deezer support"; Types: full custom
+Name: "modules\internetarchive"; Description: "Internet Archive support"; Types: full custom
 Name: "modules\musixmatch"; Description: "Musixmatch support"; Types: full custom
 Name: "modules\lrclib"; Description: "LRCLIB support"; Types: full custom
 Name: "modules\qobuz"; Description: "Qobuz support"; Types: full custom
@@ -73,10 +74,6 @@ Name: "quicklaunchicon"; Description: "{cm:CreateQuickLaunchIcon}"; GroupDescrip
 
 Source: "{#SourcePath}\{#MyAppExeName}"; DestDir: "{app}"; Components: main; Flags: ignoreversion
 
-Source: "{#SourcePath}\config\settings.json"; DestDir: "{app}\config"; Components: main; Flags: ignoreversion onlyifdoesntexist uninsneveruninstall
-Source: "{#SourcePath}\config\cookies.txt"; DestDir: "{app}\config"; Components: main; Flags: ignoreversion onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
-Source: "{#SourcePath}\config\youtube-cookies.txt"; DestDir: "{app}\config"; Components: main; Flags: ignoreversion onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
-Source: "{#SourcePath}\config\*"; Excludes: "settings.json,cookies.txt,youtube-cookies.txt"; DestDir: "{app}\config"; Components: main; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 
 Source: "{#RepoDir}\orpheus\*"; DestDir: "{app}\orpheus"; Components: main; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 Source: "{#RepoDir}\utils\*"; DestDir: "{app}\utils"; Components: main; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
@@ -99,6 +96,7 @@ Source: "{#RepoDir}\modules\amazonmusic\*"; DestDir: "{app}\modules\amazonmusic"
 Source: "{#RepoDir}\modules\applemusic\*"; DestDir: "{app}\modules\applemusic"; Components: modules\applemusic; Flags: recursesubdirs
 Source: "{#RepoDir}\modules\beatport\*"; DestDir: "{app}\modules\beatport"; Components: modules\beatport; Flags: recursesubdirs
 Source: "{#RepoDir}\modules\deezer\*"; DestDir: "{app}\modules\deezer"; Components: modules\deezer; Flags: recursesubdirs
+Source: "{#RepoDir}\modules\internetarchive\*"; DestDir: "{app}\modules\internetarchive"; Components: modules\internetarchive; Flags: recursesubdirs
 Source: "{#RepoDir}\modules\musixmatch\*"; DestDir: "{app}\modules\musixmatch"; Components: modules\musixmatch; Flags: recursesubdirs
 Source: "{#RepoDir}\modules\lrclib\*"; DestDir: "{app}\modules\lrclib"; Components: modules\lrclib; Flags: recursesubdirs
 Source: "{#RepoDir}\modules\qobuz\*"; DestDir: "{app}\modules\qobuz"; Components: modules\qobuz; Flags: recursesubdirs

@@ -13,7 +13,7 @@ import requests
 
 from utils.models import *
 
-USER_AGENT = "OliPheus/2.0.3 ( https://github.com/StoutCrow/OliPheus )"
+USER_AGENT = "OliPheus/2.0.4 ( https://github.com/StoutCrow/OliPheus )"
 # Only curated free-music collections. Open "community" uploads are excluded: there the uploader
 # picks the licence, and commercial albums show up marked Creative Commons. The Live Music Archive
 # (etree) holds bands that allow taping and trading; its stream_only items (e.g. Grateful Dead

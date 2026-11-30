@@ -29,6 +29,7 @@ AVAILABLE_MODULES = [
     "applemusic",
     "beatport",
     "deezer",
+    "internetarchive",
     "musixmatch",
     "lrclib",
     "qobuz",
@@ -44,6 +45,7 @@ MODULE_NAMES = {
     "applemusic": "Apple Music",
     "beatport": "Beatport",
     "deezer": "Deezer",
+    "internetarchive": "Internet Archive",
     "musixmatch": "Musixmatch",
     "lrclib": "LRCLIB",
     "qobuz": "Qobuz",
@@ -170,30 +172,20 @@ def build_pyinstaller():
         str(PROJECT_ROOT / "gui.spec")
     ], cwd=PROJECT_ROOT)
 
-    # Ensure dist/config exists for Inno Setup
+    # Ship an empty config: the build machine's config/ holds logins, cookies and
+    # session tokens. The app writes fresh default settings on first run.
     dist_config = DIST_DIR / "config"
     if dist_config.exists():
         shutil.rmtree(dist_config)
-    
-    src_config = PROJECT_ROOT / "config"
-    if src_config.exists():
-        shutil.copytree(src_config, dist_config)
-        print(f"Copied config to {dist_config}")
+    dist_config.mkdir(parents=True)
 
-    # Do not ship a build-machine absolute ffmpeg_path (e.g. C:\orpheusdl\ffmpeg.exe).
-    settings_file = dist_config / "settings.json"
-    if settings_file.is_file():
-        try:
-            import json
-            data = json.loads(settings_file.read_text(encoding="utf-8"))
-            advanced = data.setdefault("global", {}).setdefault("advanced", {})
-            ffmpeg_path = advanced.get("ffmpeg_path", "ffmpeg")
-            if isinstance(ffmpeg_path, str) and ffmpeg_path.strip().lower() != "ffmpeg":
-                advanced["ffmpeg_path"] = "ffmpeg"
-                settings_file.write_text(json.dumps(data, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
-                print("[FFmpeg] Reset dist/config/settings.json ffmpeg_path to portable default 'ffmpeg'")
-        except Exception as e:
-            print(f"[WARN] Could not sanitize dist settings ffmpeg_path: {e}")
+    # Bundle ffmpeg/ffprobe/deno from PATH when they are not already in the repo root.
+    for tool in ("ffmpeg.exe", "ffprobe.exe", "deno.exe"):
+        target = PROJECT_ROOT / tool
+        found = shutil.which(tool)
+        if not target.exists() and found:
+            shutil.copy(os.path.realpath(found), target)
+            print(f"Copied {tool} from {found}")
 
     print("PyInstaller build complete")
 
@@ -213,7 +205,8 @@ def build_windows_installer(modules=None):
 
     for p in [
         r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
-        r"C:\Program Files\Inno Setup 6\ISCC.exe"
+        r"C:\Program Files\Inno Setup 6\ISCC.exe",
+        os.path.expandvars(r"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"),  # winget per-user install
     ]:
         if os.path.exists(p):
             inno = p
@@ -586,17 +579,17 @@ def create_inno_setup_script(modules=None):
             module_files += f'Source: "{{#RepoDir}}\\Spotify.dll"; DestDir: "{{app}}"; Components: modules\\{m}; Flags: ignoreversion skipifsourcedoesntexist\n'
 
     iss = f"""
-#define MyAppName "OrpheusDL GUI"
+#define MyAppName "OliPheus"
 #include "version.iss"
-#define MyAppPublisher "OrpheusDL"
-#define MyAppURL "https://github.com/bascurtiz/orpheusdl-gui"
+#define MyAppPublisher "StoutCrow"
+#define MyAppURL "https://github.com/StoutCrow/OliPheus"
 #define MyAppExeName "OrpheusDL_GUI.exe"
 #define SourcePath "..\\..\\dist"
 #define RepoDir "..\\.."
 
 [Setup]
 
-AppId={{{{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}}}}
+AppId={{{{4A0418DE-9524-4F78-A9C6-4BAED7109DB6}}}}
 AppMutex=OrpheusDL-GUI-Mutex
 AppName={{#MyAppName}}
 AppVersion={{#MyAppVersion}}
@@ -608,7 +601,7 @@ UninstallDisplayIcon={{app}}\\icon.ico
 UninstallDisplayName={{#MyAppName}}
 
 OutputDir=..\\..\\dist
-OutputBaseFilename=OrpheusDL_GUI-Setup-{{#MyAppVersion}}
+OutputBaseFilename=OliPheus-Setup-{{#MyAppVersion}}
 SetupIconFile=..\\..\\icon.ico
 WizardImageFile=wizard_image.bmp
 WizardSmallImageFile=wizard_small_image.bmp
@@ -632,7 +625,7 @@ Name: "custom"; Description: "Custom installation"; Flags: iscustom
 
 [Components]
 
-Name: "main"; Description: "OrpheusDL-GUI Core (required)"; Types: full compact custom; Flags: fixed
+Name: "main"; Description: "OliPheus Core (required)"; Types: full compact custom; Flags: fixed
 
 Name: "ffmpeg"; Description: "FFmpeg (Included - Recommended for conversions)"; Types: full custom; Flags: fixed
 Name: "deno"; Description: "Deno (Required for YouTube module)"; Types: full custom; Flags: fixed
@@ -649,10 +642,6 @@ Name: "quicklaunchicon"; Description: "{{cm:CreateQuickLaunchIcon}}"; GroupDescr
 
 Source: "{{#SourcePath}}\\{{#MyAppExeName}}"; DestDir: "{{app}}"; Components: main; Flags: ignoreversion
 
-Source: "{{#SourcePath}}\\config\\settings.json"; DestDir: "{{app}}\\config"; Components: main; Flags: ignoreversion onlyifdoesntexist uninsneveruninstall
-Source: "{{#SourcePath}}\\config\\cookies.txt"; DestDir: "{{app}}\\config"; Components: main; Flags: ignoreversion onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
-Source: "{{#SourcePath}}\\config\\youtube-cookies.txt"; DestDir: "{{app}}\\config"; Components: main; Flags: ignoreversion onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
-Source: "{{#SourcePath}}\\config\\*"; Excludes: "settings.json,cookies.txt,youtube-cookies.txt"; DestDir: "{{app}}\\config"; Components: main; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 
 Source: "{{#RepoDir}}\\orpheus\\*"; DestDir: "{{app}}\\orpheus"; Components: main; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 Source: "{{#RepoDir}}\\utils\\*"; DestDir: "{{app}}\\utils"; Components: main; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist

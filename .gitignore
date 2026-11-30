@@ -128,6 +128,12 @@ cython_debug/
 
 # OrpheusDL-GUI Specific
 temp/
+# Binaries the installer build bundles (copied from PATH or downloaded)
+/ffmpeg.exe
+/ffprobe.exe
+/deno.exe
+/mp4decrypt.exe
+/packager-win-x64.exe
 # IMPORTANT: Ignore settings and login sessions (settings.json, loginstorage.bin)
 config/
 
