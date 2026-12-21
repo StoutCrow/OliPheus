@@ -5,6 +5,13 @@ Headless: no window needed, so Discus Desktop can run it as a background process
 Usage:
   python best_version.py "Artist - Title" [--platforms qobuz,tidal,...] [--download] [--output DIR]
 
+Direct download (skips the search, fetches exactly what was shown):
+  python best_version.py --platform qobuz --id 12345 --download [--output DIR]
+prints {"platform", "id", "download": {"ok", "files", "output", "reason"?, "exit_code"}}.
+"ok" is true only when a new audio file really appeared; otherwise "reason" says why
+(for example the service's error.txt). With --download after a search, the next candidate
+(up to 5) is tried when one fails, and "attempts" lists every try.
+
 Prints one JSON object on stdout: {"query", "best", "candidates", "errors"}.
 Each candidate has platform, id, name, artists, details, quality_rank, match and score,
 and "best" is the top one (or null). With --download the best candidate is downloaded
@@ -19,6 +26,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -85,10 +93,13 @@ def quality_rank(result):
     return SERVICE_RANK.get(result.get("platform", ""), 1)
 
 
-# Titles that are probably not the album track, unless the query asks for them.
-NOISE_WORDS = ("lyrics", "lyric", "edit", "cover", "remix", "live", "reaction", "karaoke", "instrumental",
-               "slowed", "reverb", "sped up", "nightcore", "8d", "bass boosted", "tutorial", "mashup")
-_NOISE_RES = [(w, re.compile(rf"\b{re.escape(w)}\b", re.I)) for w in NOISE_WORDS]
+# Other recordings of the song: strongly avoided on every service unless the query asks for them.
+VARIANT_WORDS = ("remix", "mixed", "live", "cover", "karaoke", "instrumental", "acoustic", "demo", "mashup",
+                 "slowed", "reverb", "sped up", "nightcore", "8d", "bass boosted", "reaction", "tutorial")
+# Re-uploads of the right recording: mildly avoided.
+UPLOAD_WORDS = ("lyrics", "lyric", "edit")
+_VARIANT_RES = [(w, re.compile(rf"\b{re.escape(w)}\b", re.I)) for w in VARIANT_WORDS]
+_UPLOAD_RES = [(w, re.compile(rf"\b{re.escape(w)}\b", re.I)) for w in UPLOAD_WORDS]
 _DURATION = re.compile(r"\[(?:(\d+):)?(\d{1,2}):(\d{2})\]")
 
 
@@ -98,10 +109,15 @@ def duration_s(result):
 
 
 def title_adjust(query, result):
-    """Small score nudge: prefer official audio, avoid lyric/edit/cover/live-style uploads."""
+    """Score nudge: avoid other recordings (remix, live, cover...) and lyric/edit uploads, prefer official audio."""
     name = result.get("name") or ""
+    text = f'{name} {result.get("details") or ""}'
     adj = 0.0
-    for word, rx in _NOISE_RES:
+    for _, rx in _VARIANT_RES:
+        if rx.search(text) and not rx.search(query):
+            adj -= 3.0
+    adj = max(adj, -4.5)
+    for _, rx in _UPLOAD_RES:
         if rx.search(name) and not rx.search(query):
             adj -= 0.5
     if re.search(r"official (audio|track)|\(audio\)|\[audio\]", name, re.I):
@@ -110,7 +126,7 @@ def title_adjust(query, result):
         adj -= 0.2
     if re.search(r"-\s*topic\s*$", result.get("artists") or "", re.I):
         adj += 0.4  # YouTube's auto-generated "Topic" channels carry the album audio
-    return max(adj, -1.5)
+    return adj
 
 
 def rank_candidates(query, results, min_match=0.75):
@@ -131,41 +147,110 @@ def rank_candidates(query, results, min_match=0.75):
     return sorted(out, key=lambda c: c["score"], reverse=True)
 
 
+AUDIO_EXT = {".flac", ".mp3", ".m4a", ".opus", ".ogg", ".wav", ".aac", ".alac", ".webm", ".mp4"}
+SEARCH_TIMEOUT = 90  # seconds per service, so one slow service cannot lose the rest
+
+
 def run_orpheus(args, timeout):
+    """(exit code, output). A timeout returns code -1 and a short message instead of raising."""
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
     if find_orpheus_py():
         env["ORPHEUS_PY"] = find_orpheus_py()  # olipheus_cli.py reads this
-    proc = subprocess.run(
-        [sys.executable, os.path.join(HERE, "olipheus_cli.py"), "--no-progress", *args],
-        cwd=HERE, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-        encoding="utf-8", errors="replace", timeout=timeout,
-    )
+    try:
+        proc = subprocess.run(
+            [sys.executable, os.path.join(HERE, "olipheus_cli.py"), "--no-progress", *args],
+            cwd=HERE, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return -1, f"Timed out after {timeout} s"
     return proc.returncode, (proc.stdout + proc.stderr).strip()
 
 
-def error_lines(code, out):
-    """Problems worth showing: per-service errors, plus a crash (exit code, traceback's last line)."""
-    lines = [l for l in out.splitlines() if l.startswith("Error searching") or "Exception" in l]
-    if "Traceback (most recent call last)" in out or code != 0:
+def installed_platforms():
+    """Module folders next to orpheus.py (each is a service)."""
+    root = os.path.join(os.path.dirname(find_orpheus_py() or ""), "modules")
+    try:
+        return sorted(d for d in os.listdir(root) if os.path.isfile(os.path.join(root, d, "interface.py")))
+    except OSError:
+        return []
+
+
+def error_lines(code, out, platform=None):
+    """Problems worth showing: per-service errors, plus a crash or timeout (last line of the traceback)."""
+    prefix = f"{platform}: " if platform else ""
+    lines = [prefix + l for l in out.splitlines() if l.startswith("Error searching") or "Exception" in l]
+    if code == -1:
+        lines.append(prefix + out)
+    elif "Traceback (most recent call last)" in out or code != 0:
         last = next((l for l in reversed(out.splitlines()) if l.strip()), "no output")
-        msg = f"Search failed (exit code {code}): {last.strip()}"
+        msg = f"{prefix}Search failed (exit code {code}): {last.strip()}"
         if msg not in lines:
             lines.append(msg)
     return lines
 
 
 def find_best(query, platforms=("all",)):
-    results, errors = [], []
     if not find_orpheus_py():
         return {"query": query, "best": None, "candidates": [], "errors": [
             "orpheus.py not found: set ORPHEUS_PY, or put OrpheusDL beside this folder"]}
-    for platform in platforms:
-        code, out = run_orpheus(["-ni", "search", platform, "track", query], timeout=180)
-        results += parse_search(out)
-        errors += error_lines(code, out)
+    if list(platforms) == ["all"]:
+        platforms = installed_platforms() or ["all"]
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(platform):
+        return platform, run_orpheus(["-ni", "search", platform, "track", query], timeout=SEARCH_TIMEOUT)
+
+    results, errors = [], []
+    with ThreadPoolExecutor(max_workers=min(6, len(platforms))) as pool:
+        for platform, (code, out) in pool.map(one, platforms):
+            results += parse_search(out)
+            errors += error_lines(code, out, platform if len(platforms) > 1 else None)
     candidates = rank_candidates(query, results)
     return {"query": query, "best": candidates[0] if candidates else None,
             "candidates": candidates[:10], "errors": errors}
+
+
+def default_output_dir():
+    """The GUI's download folder, read from config/settings.json (only that one key)."""
+    try:
+        with open(os.path.join(HERE, "config", "settings.json"), encoding="utf-8") as f:
+            return json.load(f)["global"]["general"]["download_path"]
+    except (OSError, KeyError, ValueError, TypeError):
+        return None
+
+
+def _audio_files(folder):
+    found = {}
+    for root, _, names in os.walk(folder):
+        for n in names:
+            if os.path.splitext(n)[1].lower() in AUDIO_EXT:
+                p = os.path.join(root, n)
+                try:
+                    found[p] = os.path.getmtime(p)
+                except OSError:
+                    pass
+    return found
+
+
+def download_one(platform, media_id, output=None):
+    """Download one track. ok is true only when a new audio file really appeared."""
+    folder = output or default_output_dir()
+    if not folder:
+        return {"ok": False, "files": [], "reason": "no output folder: pass --output or set the download path in OliPheus"}
+    os.makedirs(folder, exist_ok=True)
+    before = _audio_files(folder)
+    started = time.time() - 2
+    args = ["-o", folder, "download", platform, "track", media_id]
+    code, out = run_orpheus(args, timeout=3600)
+    files = sorted(p for p, m in _audio_files(folder).items() if p not in before or m >= started)
+    result = {"ok": bool(files), "exit_code": code, "files": files, "output": folder}
+    if not files:
+        reason = next((open(p, encoding="utf-8", errors="replace").read().strip()[:300]
+                       for p in (os.path.join(r, "error.txt") for r, _, ns in os.walk(folder) if "error.txt" in ns)
+                       if os.path.getmtime(p) >= started), None)
+        result["reason"] = reason or error_lines(code, out) and error_lines(code, out)[-1] or out[-300:] or "no audio file was written"
+    return result
 
 
 def self_test():
@@ -193,30 +278,49 @@ def self_test():
     assert "Edit" in ranked[-1]["name"] or "Lyrics" in ranked[-1]["name"]
     lyr = parse_search(lines)[2]
     assert title_adjust("Around the World lyrics", lyr) == 0 and title_adjust("Around the World", lyr) < 0  # penalty only if not asked for
+    apple = parse_search("1. Around the World (Remix) |ARTIST|Daft Punk| |PLATFORM|applemusic| [Mixed] [3:49] |ID|9|\n"
+                         "2. Around the World |ARTIST|Daft Punk - Topic| |PLATFORM|youtube| [3:49] |ID|8|")
+    assert rank_candidates("Daft Punk Around the World", apple)[0]["id"] == "8"  # remix on a better service loses
+    assert error_lines(-1, "Timed out after 90 s", "qobuz") == ["qobuz: Timed out after 90 s"]
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        assert _audio_files(d) == {}
+        open(os.path.join(d, "a.flac"), "wb").write(b"x")
+        assert list(_audio_files(d)) == [os.path.join(d, "a.flac")]
     print("self-test ok")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("query", nargs="?")
-    ap.add_argument("--platforms", default="all", help="comma-separated modules, default all enabled")
-    ap.add_argument("--download", action="store_true", help="download the best candidate")
+    ap.add_argument("--platforms", default="all", help="comma-separated modules, default all installed")
+    ap.add_argument("--download", action="store_true", help="download the best candidate (or --platform/--id)")
+    ap.add_argument("--platform", help="direct download: service module name (skips the search)")
+    ap.add_argument("--id", help="direct download: track id from an earlier search")
     ap.add_argument("--output", help="folder to download into")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
         return self_test()
+    sys.stdout.reconfigure(encoding="utf-8")
+    if a.platform or a.id:
+        if not (a.platform and a.id and a.download):
+            ap.error("direct mode needs --platform, --id and --download")
+        print(json.dumps({"platform": a.platform, "id": a.id, "download": download_one(a.platform.lower(), a.id, a.output)}, ensure_ascii=False))
+        return
     if not a.query:
         ap.error("give a query")
-    sys.stdout.reconfigure(encoding="utf-8")
     result = find_best(a.query, [p.strip().lower() for p in a.platforms.split(",") if p.strip()])
-    if a.download and result["best"]:
-        b = result["best"]
-        args = ["download", b["platform"], "track", b["id"]]
-        if a.output:
-            args = ["-o", a.output, *args]
-        code, out = run_orpheus(args, timeout=3600)
-        result["download"] = {"ok": code == 0, "exit_code": code, "log_tail": out[-2000:]}
+    if a.download:
+        result["attempts"] = []
+        for cand in result["candidates"][:5]:  # fall through to the next one when a service fails (not logged in...)
+            d = download_one(cand["platform"], cand["id"], a.output)
+            result["attempts"].append({"platform": cand["platform"], "id": cand["id"], "name": cand["name"], **d})
+            if d["ok"]:
+                result["download"] = {**d, "platform": cand["platform"], "id": cand["id"], "name": cand["name"]}
+                break
+        else:
+            result["download"] = {"ok": False, "files": [], "reason": (result["attempts"][-1]["reason"] if result["attempts"] else "no matching result to download")}
     print(json.dumps(result, ensure_ascii=False))
 
 
