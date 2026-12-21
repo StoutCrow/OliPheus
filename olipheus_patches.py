@@ -406,6 +406,50 @@ def _wrap_soundcloud(cls):
     cls._get = _get
 
 
+# YouTube: best audio stream, kept as delivered
+# yt-dlp's default sort ranks the codec before the bitrate, so "bestaudio" can return a
+# lower-bitrate stream just because of its codec. For the top quality tier (opus) sort by
+# bitrate first (opus wins ties) and save the stream untouched instead of re-encoding it.
+YT_BEST_SORT = ["abr", "asr", "acodec:opus"]
+
+
+def youtube_best_audio_opts(preferred_codec):
+    """yt-dlp options for the highest-quality native audio, or None for tiers that name a codec."""
+    if preferred_codec != "opus":
+        return None
+    return {
+        "format": "bestaudio/best",
+        "format_sort": YT_BEST_SORT,
+        "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "best"}],  # remux only
+    }
+
+
+def _wrap_youtube_api(cls, get_yt_dlp):
+    original = cls.download_audio
+    if getattr(original, "_olipheus", False):
+        return
+
+    def download_audio(self, video_id, output_path, preferred_codec="opus"):
+        best = youtube_best_audio_opts(preferred_codec)
+        if best is None:
+            return original(self, video_id, output_path, preferred_codec=preferred_codec)
+        import os
+        try:
+            with self._managed_options() as opts:
+                opts.update(best, outtmpl=output_path + ".%(ext)s", add_metadata=True, keepvideo=False)
+                with get_yt_dlp().YoutubeDL(opts) as ydl:
+                    ydl.download([f"https://www.youtube.com/watch?v={video_id}"])
+            for ext in ("opus", "m4a", "mp3", "webm", "ogg"):
+                if os.path.isfile(f"{output_path}.{ext}"):
+                    return f"{output_path}.{ext}"
+        except Exception as e:
+            print(f"        YouTube: best-audio download failed ({type(e).__name__}), using the standard path")
+        return original(self, video_id, output_path, preferred_codec=preferred_codec)
+
+    download_audio._olipheus = True
+    cls.download_audio = download_audio
+
+
 def apply():
     import importlib
     for name in ENRICH_MODULES:
@@ -415,6 +459,11 @@ def apply():
             pass  # module not installed
     try:
         _wrap_soundcloud(importlib.import_module("modules.soundcloud.soundcloud_api").SoundCloudWebAPI)
+    except Exception:
+        pass  # module not installed
+    try:
+        yt = importlib.import_module("modules.youtube.youtube_api")
+        _wrap_youtube_api(yt.YouTubeAPI, yt._get_yt_dlp)
     except Exception:
         pass  # module not installed
     from orpheus.core import Orpheus
@@ -442,6 +491,9 @@ if __name__ == "__main__":
     assert best_match("Kevin MacLeod", "Love Me Do Remastered 2009", 130, short) is None  # short word inside
     edit = [{"score": 100, "title": "Around the World", "length": 240000, "artist-credit": [{"name": "Daft Punk"}]}]
     assert best_match("Daft Punk", "Around the World (Radio Edit)", 238, edit)  # song plus a suffix
+    best = youtube_best_audio_opts("opus")
+    assert best["format_sort"][0] == "abr" and best["postprocessors"][0]["preferredcodec"] == "best"
+    assert youtube_best_audio_opts("aac") is None and youtube_best_audio_opts("mp3") is None  # lower tiers unchanged
     assert needs_cd_quality(24, 96000) and needs_cd_quality(24, 44100) and needs_cd_quality(16, 48000)
     assert not needs_cd_quality(16, 44100) and not needs_cd_quality(None, None)
 
