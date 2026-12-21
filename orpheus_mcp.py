@@ -13,12 +13,12 @@ import sys
 
 from mcp.server.mcpserver import MCPServer
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from best_version import parse_search  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ORPHEUS_PY = os.environ.get("ORPHEUS_PY", os.path.join(HERE, "orpheus.py"))
 SEARCH_TYPES = ("track", "album", "playlist", "artist")
-# Search result line format printed by orpheus.py, e.g.
-# "1. Song |ARTIST|Band| |PLATFORM|qobuz| [3:21] [2020]  |ID|123| |IMAGE|https://...|"
-RESULT_RE = re.compile(r"^(\d+)\. (.*?) (?:\|ARTIST\|(.*?)\| )?\|PLATFORM\|(.*?)\|(.*)$")
 
 mcp = MCPServer("orpheusdl")
 
@@ -34,22 +34,6 @@ def run_orpheus(args: list[str], timeout: int) -> tuple[int, str]:
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
     )
     return proc.returncode, (proc.stdout + proc.stderr).strip()
-
-
-def parse_search(output: str) -> list[dict]:
-    results = []
-    for line in output.splitlines():
-        m = RESULT_RE.match(line.strip())
-        if not m:
-            continue
-        index, name, artists, platform, rest = m.groups()
-        tag = lambda key: (re.search(rf"\|{key}\|(.*?)\|", rest) or [None, None])[1]
-        details = re.sub(r"\|(ID|IMAGE)\|.*?\|", "", rest).strip()
-        results.append({
-            "index": int(index), "name": name, "artists": artists, "platform": platform,
-            "id": tag("ID"), "details": details, "image_url": tag("IMAGE"),
-        })
-    return results
 
 
 @mcp.tool()
