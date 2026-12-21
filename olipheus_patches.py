@@ -406,6 +406,66 @@ def _wrap_soundcloud(cls):
     cls._get = _get
 
 
+# YouTube: best audio stream, kept as delivered
+# yt-dlp's default sort ranks the codec before the bitrate, so "bestaudio" can return a
+# lower-bitrate stream just because of its codec. For the top quality tier (opus) pick the
+# highest bitrate (Opus kept when within 20%) and save the stream untouched, not re-encoded.
+OPUS_TOLERANCE = 0.8  # Opus counts as equal when within 20% of the best bitrate: it sounds better per kbit
+
+
+def pick_youtube_audio(formats):
+    """Highest-bitrate audio-only format, but an Opus stream within the tolerance wins."""
+    audio = [f for f in formats if f.get("vcodec") == "none" and f.get("acodec") not in (None, "none")]
+    if not audio:
+        return None
+    rate = lambda f: f.get("abr") or f.get("tbr") or 0
+    best = max(audio, key=lambda f: (rate(f), f.get("asr") or 0))
+    opus = [f for f in audio if str(f.get("acodec", "")).startswith("opus") and rate(f) >= rate(best) * OPUS_TOLERANCE]
+    return max(opus, key=rate) if opus else best
+
+
+def _youtube_format_selector(ctx):
+    chosen = pick_youtube_audio(ctx.get("formats") or [])
+    if chosen:
+        yield chosen
+
+
+def youtube_best_audio_opts(preferred_codec):
+    """yt-dlp options for the highest-quality native audio, or None for tiers that name a codec."""
+    if preferred_codec != "opus":
+        return None
+    return {
+        "format": _youtube_format_selector,
+        "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "best"}],  # remux only
+    }
+
+
+def _wrap_youtube_api(cls, get_yt_dlp):
+    original = cls.download_audio
+    if getattr(original, "_olipheus", False):
+        return
+
+    def download_audio(self, video_id, output_path, preferred_codec="opus"):
+        best = youtube_best_audio_opts(preferred_codec)
+        if best is None:
+            return original(self, video_id, output_path, preferred_codec=preferred_codec)
+        import os
+        try:
+            with self._managed_options() as opts:
+                opts.update(best, outtmpl=output_path + ".%(ext)s", add_metadata=True, keepvideo=False)
+                with get_yt_dlp().YoutubeDL(opts) as ydl:
+                    ydl.download([f"https://www.youtube.com/watch?v={video_id}"])
+            for ext in ("opus", "m4a", "mp3", "webm", "ogg"):
+                if os.path.isfile(f"{output_path}.{ext}"):
+                    return f"{output_path}.{ext}"
+        except Exception as e:
+            print(f"        YouTube: best-audio download failed ({type(e).__name__}), using the standard path")
+        return original(self, video_id, output_path, preferred_codec=preferred_codec)
+
+    download_audio._olipheus = True
+    cls.download_audio = download_audio
+
+
 def apply():
     import importlib
     for name in ENRICH_MODULES:
@@ -415,6 +475,11 @@ def apply():
             pass  # module not installed
     try:
         _wrap_soundcloud(importlib.import_module("modules.soundcloud.soundcloud_api").SoundCloudWebAPI)
+    except Exception:
+        pass  # module not installed
+    try:
+        yt = importlib.import_module("modules.youtube.youtube_api")
+        _wrap_youtube_api(yt.YouTubeAPI, yt._get_yt_dlp)
     except Exception:
         pass  # module not installed
     from orpheus.core import Orpheus
@@ -442,6 +507,13 @@ if __name__ == "__main__":
     assert best_match("Kevin MacLeod", "Love Me Do Remastered 2009", 130, short) is None  # short word inside
     edit = [{"score": 100, "title": "Around the World", "length": 240000, "artist-credit": [{"name": "Daft Punk"}]}]
     assert best_match("Daft Punk", "Around the World (Radio Edit)", 238, edit)  # song plus a suffix
+    best = youtube_best_audio_opts("opus")
+    assert best["postprocessors"][0]["preferredcodec"] == "best"
+    yt = lambda c, r: {"vcodec": "none", "acodec": c, "abr": r}
+    assert pick_youtube_audio([yt("mp4a.40.2", 129), yt("opus", 80)])["acodec"] == "mp4a.40.2"  # far higher AAC wins
+    assert pick_youtube_audio([yt("mp4a.40.2", 129), yt("opus", 110)])["acodec"] == "opus"  # close: Opus wins
+    assert pick_youtube_audio([{"vcodec": "avc1", "acodec": "mp4a", "abr": 999}]) is None
+    assert youtube_best_audio_opts("aac") is None and youtube_best_audio_opts("mp3") is None  # lower tiers unchanged
     assert needs_cd_quality(24, 96000) and needs_cd_quality(24, 44100) and needs_cd_quality(16, 48000)
     assert not needs_cd_quality(16, 44100) and not needs_cd_quality(None, None)
 
