@@ -26,6 +26,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -94,11 +95,15 @@ def quality_rank(result):
 
 
 # Other recordings of the song: strongly avoided on every service unless the query asks for them.
-VARIANT_WORDS = ("remix", "mixed", "live", "cover", "karaoke", "instrumental", "acoustic", "demo", "mashup",
+VARIANT_WORDS = ("remix", "mixed", "mix", "dub", "vip", "bootleg", "rework", "edit mix", "live", "cover", "karaoke", "instrumental", "acoustic", "demo", "mashup",
                  "slowed", "reverb", "sped up", "nightcore", "8d", "bass boosted", "reaction", "tutorial")
 # Re-uploads of the right recording: mildly avoided.
 UPLOAD_WORDS = ("lyrics", "lyric", "edit")
 _VARIANT_RES = [(w, re.compile(rf"\b{re.escape(w)}\b", re.I)) for w in VARIANT_WORDS]
+# Words that do not make it a different recording.
+HARMLESS_WORDS = {"remaster", "remastered", "official", "audio", "video", "hd", "hq", "4k", "explicit", "clean",
+                  "version", "original", "album", "single", "feat", "ft", "featuring", "with", "topic", "mono",
+                  "stereo", "radio", "music", "the", "a", "an", "of", "and", "mv", "digital", "deluxe"}
 _UPLOAD_RES = [(w, re.compile(rf"\b{re.escape(w)}\b", re.I)) for w in UPLOAD_WORDS]
 _DURATION = re.compile(r"\[(?:(\d+):)?(\d{1,2}):(\d{2})\]")
 
@@ -111,7 +116,7 @@ def duration_s(result):
 def title_adjust(query, result):
     """Score nudge: avoid other recordings (remix, live, cover...) and lyric/edit uploads, prefer official audio."""
     name = result.get("name") or ""
-    text = f'{name} {result.get("details") or ""}'
+    text = re.sub(r"original mix", "original", f'{name} {result.get("details") or ""}', flags=re.I)
     adj = 0.0
     for _, rx in _VARIANT_RES:
         if rx.search(text) and not rx.search(query):
@@ -120,6 +125,13 @@ def title_adjust(query, result):
     for _, rx in _UPLOAD_RES:
         if rx.search(name) and not rx.search(query):
             adj -= 0.5
+    # Extra words in brackets or after a dash that the query did not ask for ("Motorbass Vice", "Extended").
+    extra = set()
+    for part in re.findall(r"[\(\[]([^\)\]]*)[\)\]]|\s[-\u2013]\s(.*)$", name):
+        for w in _words(" ".join(part)):
+            if not w.isdigit() and w not in HARMLESS_WORDS and w not in _words(query):
+                extra.add(w)
+    adj -= min(0.3 * len(extra), 1.5)
     if re.search(r"official (audio|track)|\(audio\)|\[audio\]", name, re.I):
         adj += 0.3
     elif re.search(r"video|visuali[sz]er|\bmv\b", name, re.I) and not re.search(r"video|visuali[sz]er", query, re.I):
@@ -151,20 +163,41 @@ AUDIO_EXT = {".flac", ".mp3", ".m4a", ".opus", ".ogg", ".wav", ".aac", ".alac", 
 SEARCH_TIMEOUT = 90  # seconds per service, so one slow service cannot lose the rest
 
 
-def run_orpheus(args, timeout):
-    """(exit code, output). A timeout returns code -1 and a short message instead of raising."""
+AUTH_RE = re.compile(r"authentication is required|login (?:is )?required|not logged in|invalid (?:credentials|login)", re.I)
+
+
+def run_orpheus(args, timeout, stop_on=AUTH_RE):
+    """(exit code, output). A timeout returns code -1 and a short message instead of raising.
+    The run is stopped as soon as a line matches stop_on (a missing login is not going to fix itself)."""
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
     if find_orpheus_py():
         env["ORPHEUS_PY"] = find_orpheus_py()  # olipheus_cli.py reads this
-    try:
-        proc = subprocess.run(
-            [sys.executable, os.path.join(HERE, "olipheus_cli.py"), "--no-progress", *args],
-            cwd=HERE, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-            encoding="utf-8", errors="replace", timeout=timeout,
-        )
-    except subprocess.TimeoutExpired:
-        return -1, f"Timed out after {timeout} s"
-    return proc.returncode, (proc.stdout + proc.stderr).strip()
+    proc = subprocess.Popen(
+        [sys.executable, os.path.join(HERE, "olipheus_cli.py"), "--no-progress", *args],
+        cwd=HERE, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, encoding="utf-8", errors="replace",
+    )
+    lines, hit = [], threading.Event()
+
+    def pump():
+        for line in proc.stdout:
+            lines.append(line.rstrip("\n"))
+            if stop_on and stop_on.search(line):
+                hit.set()
+
+    t = threading.Thread(target=pump, daemon=True)
+    t.start()
+    deadline = time.monotonic() + timeout
+    while proc.poll() is None and not hit.is_set():
+        if time.monotonic() > deadline:
+            proc.kill()
+            return -1, f"Timed out after {timeout} s"
+        time.sleep(0.2)
+    if hit.is_set() and proc.poll() is None:
+        proc.kill()
+    proc.wait()
+    t.join(2)
+    return proc.returncode, "\n".join(lines).strip()
 
 
 def installed_platforms():
@@ -180,7 +213,10 @@ def error_lines(code, out, platform=None):
     """Problems worth showing: per-service errors, plus a crash or timeout (last line of the traceback)."""
     prefix = f"{platform}: " if platform else ""
     lines = [prefix + l for l in out.splitlines() if l.startswith("Error searching") or "Exception" in l]
-    if code == -1:
+    auth = next((l.strip() for l in out.splitlines() if AUTH_RE.search(l)), None)
+    if auth:
+        lines.append(f"{prefix}Login required: {auth}")
+    elif code == -1:
         lines.append(prefix + out)
     elif "Traceback (most recent call last)" in out or code != 0:
         last = next((l for l in reversed(out.splitlines()) if l.strip()), "no output")
@@ -194,8 +230,12 @@ def find_best(query, platforms=("all",)):
     if not find_orpheus_py():
         return {"query": query, "best": None, "candidates": [], "errors": [
             "orpheus.py not found: set ORPHEUS_PY, or put OrpheusDL beside this folder"]}
+    skipped = []
     if list(platforms) == ["all"]:
         platforms = installed_platforms() or ["all"]
+        failed = login_failed_platforms()  # explicit --platforms always searches
+        skipped = [p for p in platforms if p in failed]
+        platforms = [p for p in platforms if p not in failed] or platforms
     from concurrent.futures import ThreadPoolExecutor
 
     def one(platform):
@@ -206,9 +246,16 @@ def find_best(query, platforms=("all",)):
         for platform, (code, out) in pool.map(one, platforms):
             results += parse_search(out)
             errors += error_lines(code, out, platform if len(platforms) > 1 else None)
+            if AUTH_RE.search(out):
+                remember_login(platform, True)
+                skipped.append(platform)
     candidates = rank_candidates(query, results)
+    failed_now = login_failed_platforms() | set(skipped)
+    for c in candidates:
+        c["needs_login"] = c["platform"] in failed_now
+    candidates.sort(key=lambda c: c["needs_login"])  # stable: services that can download come first
     return {"query": query, "best": candidates[0] if candidates else None,
-            "candidates": candidates[:10], "errors": errors}
+            "candidates": candidates[:10], "errors": errors, "needs_login": sorted(set(skipped))}
 
 
 def default_output_dir():
@@ -233,23 +280,70 @@ def _audio_files(folder):
     return found
 
 
+STATE = os.path.join(HERE, "config", "best_version_state.json")
+LOGIN_MEMORY_S = 24 * 3600  # a service that refused our login is skipped (and ranked last) for a day
+
+
+def _state():
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def login_failed_platforms():
+    now = time.time()
+    return {p for p, t in _state().get("login_failed", {}).items() if now - t < LOGIN_MEMORY_S}
+
+
+def remember_login(platform, failed):
+    state = _state()
+    failed_map = state.setdefault("login_failed", {})
+    if failed:
+        failed_map[platform] = time.time()
+    else:
+        failed_map.pop(platform, None)
+    try:
+        os.makedirs(os.path.dirname(STATE), exist_ok=True)
+        with open(STATE, "w", encoding="utf-8") as f:
+            json.dump(state, f)
+    except OSError:
+        pass
+
+
 def download_one(platform, media_id, output=None):
-    """Download one track. ok is true only when a new audio file really appeared."""
+    """Download one track. ok is true only when a new audio file appeared; reason covers this run only."""
     folder = output or default_output_dir()
     if not folder:
         return {"ok": False, "files": [], "reason": "no output folder: pass --output or set the download path in OliPheus"}
     os.makedirs(folder, exist_ok=True)
     before = _audio_files(folder)
+    error_sizes = {}
+    for r, _, ns in os.walk(folder):
+        if "error.txt" in ns:
+            p = os.path.join(r, "error.txt")
+            error_sizes[p] = os.path.getsize(p)
     started = time.time() - 2
-    args = ["-o", folder, "download", platform, "track", media_id]
-    code, out = run_orpheus(args, timeout=3600)
+    code, out = run_orpheus(["-o", folder, "download", platform, "track", media_id], timeout=3600)
     files = sorted(p for p, m in _audio_files(folder).items() if p not in before or m >= started)
     result = {"ok": bool(files), "exit_code": code, "files": files, "output": folder}
     if not files:
-        reason = next((open(p, encoding="utf-8", errors="replace").read().strip()[:300]
-                       for p in (os.path.join(r, "error.txt") for r, _, ns in os.walk(folder) if "error.txt" in ns)
-                       if os.path.getmtime(p) >= started), None)
-        result["reason"] = reason or error_lines(code, out) and error_lines(code, out)[-1] or out[-300:] or "no audio file was written"
+        new_text = ""
+        for r, _, ns in os.walk(folder):
+            if "error.txt" in ns:
+                p = os.path.join(r, "error.txt")
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    f.seek(min(error_sizes.get(p, 0), os.path.getsize(p)))
+                    new_text += f.read()
+        new_text = new_text.strip()[:300]
+        reason = new_text or (error_lines(code, out) or [""])[-1].replace("Login required: ", "") or out[-300:] or "no audio file was written"
+        result["reason"] = reason
+        if AUTH_RE.search(new_text) or AUTH_RE.search(out):
+            result["needs_login"] = True
+            remember_login(platform, True)
+    else:
+        remember_login(platform, False)
     return result
 
 
@@ -287,6 +381,13 @@ def self_test():
         assert _audio_files(d) == {}
         open(os.path.join(d, "a.flac"), "wb").write(b"x")
         assert list(_audio_files(d)) == [os.path.join(d, "a.flac")]
+    mix = parse_search("1. Around the World (Motorbass Vice Mix) |ARTIST|Daft Punk| |PLATFORM|qobuz| [7:50] |ID|1|\n"
+                       "2. Around the World (Raw Dub) |ARTIST|Daft Punk| |PLATFORM|qobuz| [7:00] |ID|2|\n"
+                       "3. Around the World (Extended Jam) |ARTIST|Daft Punk| |PLATFORM|qobuz| [8:00] |ID|4|\n"
+                       "4. Around the World |ARTIST|Daft Punk| |PLATFORM|qobuz| [7:08] |ID|3|\n"
+                       "5. Around the World (Remastered 2011) |ARTIST|Daft Punk| |PLATFORM|tidal| [7:08] |ID|5|")
+    rk = rank_candidates("Daft Punk - Around the World", mix)
+    assert {c["id"] for c in rk[:2]} == {"3", "5"} and rk[2]["id"] == "4", [(c["id"], c["score"]) for c in rk]
     print("self-test ok")
 
 
