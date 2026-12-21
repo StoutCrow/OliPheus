@@ -408,9 +408,26 @@ def _wrap_soundcloud(cls):
 
 # YouTube: best audio stream, kept as delivered
 # yt-dlp's default sort ranks the codec before the bitrate, so "bestaudio" can return a
-# lower-bitrate stream just because of its codec. For the top quality tier (opus) sort by
-# bitrate first (opus wins ties) and save the stream untouched instead of re-encoding it.
-YT_BEST_SORT = ["abr", "asr", "acodec:opus"]
+# lower-bitrate stream just because of its codec. For the top quality tier (opus) pick the
+# highest bitrate (Opus kept when within 20%) and save the stream untouched, not re-encoded.
+OPUS_TOLERANCE = 0.8  # Opus counts as equal when within 20% of the best bitrate: it sounds better per kbit
+
+
+def pick_youtube_audio(formats):
+    """Highest-bitrate audio-only format, but an Opus stream within the tolerance wins."""
+    audio = [f for f in formats if f.get("vcodec") == "none" and f.get("acodec") not in (None, "none")]
+    if not audio:
+        return None
+    rate = lambda f: f.get("abr") or f.get("tbr") or 0
+    best = max(audio, key=lambda f: (rate(f), f.get("asr") or 0))
+    opus = [f for f in audio if str(f.get("acodec", "")).startswith("opus") and rate(f) >= rate(best) * OPUS_TOLERANCE]
+    return max(opus, key=rate) if opus else best
+
+
+def _youtube_format_selector(ctx):
+    chosen = pick_youtube_audio(ctx.get("formats") or [])
+    if chosen:
+        yield chosen
 
 
 def youtube_best_audio_opts(preferred_codec):
@@ -418,8 +435,7 @@ def youtube_best_audio_opts(preferred_codec):
     if preferred_codec != "opus":
         return None
     return {
-        "format": "bestaudio/best",
-        "format_sort": YT_BEST_SORT,
+        "format": _youtube_format_selector,
         "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "best"}],  # remux only
     }
 
@@ -492,7 +508,11 @@ if __name__ == "__main__":
     edit = [{"score": 100, "title": "Around the World", "length": 240000, "artist-credit": [{"name": "Daft Punk"}]}]
     assert best_match("Daft Punk", "Around the World (Radio Edit)", 238, edit)  # song plus a suffix
     best = youtube_best_audio_opts("opus")
-    assert best["format_sort"][0] == "abr" and best["postprocessors"][0]["preferredcodec"] == "best"
+    assert best["postprocessors"][0]["preferredcodec"] == "best"
+    yt = lambda c, r: {"vcodec": "none", "acodec": c, "abr": r}
+    assert pick_youtube_audio([yt("mp4a.40.2", 129), yt("opus", 80)])["acodec"] == "mp4a.40.2"  # far higher AAC wins
+    assert pick_youtube_audio([yt("mp4a.40.2", 129), yt("opus", 110)])["acodec"] == "opus"  # close: Opus wins
+    assert pick_youtube_audio([{"vcodec": "avc1", "acodec": "mp4a", "abr": 999}]) is None
     assert youtube_best_audio_opts("aac") is None and youtube_best_audio_opts("mp3") is None  # lower tiers unchanged
     assert needs_cd_quality(24, 96000) and needs_cd_quality(24, 44100) and needs_cd_quality(16, 48000)
     assert not needs_cd_quality(16, 44100) and not needs_cd_quality(None, None)
