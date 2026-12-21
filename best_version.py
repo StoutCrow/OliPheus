@@ -292,9 +292,21 @@ def _state():
         return {}
 
 
+def _login_changed_at():
+    """Newest modification time of the files that hold logins and settings (not opened)."""
+    times = []
+    for name in ("loginstorage.bin", "settings.json"):
+        try:
+            times.append(os.path.getmtime(os.path.join(HERE, "config", name)))
+        except OSError:
+            pass
+    return max(times, default=0)
+
+
 def login_failed_platforms():
-    now = time.time()
-    return {p for p, t in _state().get("login_failed", {}).items() if now - t < LOGIN_MEMORY_S}
+    """Services that refused our login in the last day, unless logins/settings changed since."""
+    now, changed = time.time(), _login_changed_at()
+    return {p for p, t in _state().get("login_failed", {}).items() if now - t < LOGIN_MEMORY_S and changed <= t}
 
 
 def remember_login(platform, failed):
@@ -375,6 +387,18 @@ def self_test():
     apple = parse_search("1. Around the World (Remix) |ARTIST|Daft Punk| |PLATFORM|applemusic| [Mixed] [3:49] |ID|9|\n"
                          "2. Around the World |ARTIST|Daft Punk - Topic| |PLATFORM|youtube| [3:49] |ID|8|")
     assert rank_candidates("Daft Punk Around the World", apple)[0]["id"] == "8"  # remix on a better service loses
+    import tempfile as _tf
+    global STATE, HERE
+    saved = (STATE, HERE)
+    with _tf.TemporaryDirectory() as d:
+        HERE = d
+        STATE = os.path.join(d, "config", "best_version_state.json")
+        remember_login("qobuz", True)
+        assert login_failed_platforms() == {"qobuz"}
+        open(os.path.join(d, "config", "loginstorage.bin"), "wb").write(b"x")  # user logged in afterwards
+        os.utime(os.path.join(d, "config", "loginstorage.bin"), (time.time() + 5, time.time() + 5))
+        assert login_failed_platforms() == set()
+    STATE, HERE = saved
     assert error_lines(-1, "Timed out after 90 s", "qobuz") == ["qobuz: Timed out after 90 s"]
     import tempfile
     with tempfile.TemporaryDirectory() as d:
