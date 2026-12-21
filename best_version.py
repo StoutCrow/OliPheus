@@ -10,7 +10,8 @@ Each candidate has platform, id, name, artists, details, quality_rank, match and
 and "best" is the top one (or null). With --download the best candidate is downloaded
 through olipheus_cli.py, so the usual patches (MusicBrainz tags, YouTube best audio) apply.
 Quality is judged from the label in the search result when there is one, otherwise from
-how good the service usually is. Services without a login just show up under "errors".
+how good the service usually is. Services without a login, and a crash of the downloader itself (with the last traceback line),
+just show up under "errors".
 """
 import argparse
 import json
@@ -99,12 +100,23 @@ def run_orpheus(args, timeout):
     return proc.returncode, (proc.stdout + proc.stderr).strip()
 
 
+def error_lines(code, out):
+    """Problems worth showing: per-service errors, plus a crash (exit code, traceback's last line)."""
+    lines = [l for l in out.splitlines() if l.startswith("Error searching") or "Exception" in l]
+    if "Traceback (most recent call last)" in out or code != 0:
+        last = next((l for l in reversed(out.splitlines()) if l.strip()), "no output")
+        msg = f"Search failed (exit code {code}): {last.strip()}"
+        if msg not in lines:
+            lines.append(msg)
+    return lines
+
+
 def find_best(query, platforms=("all",)):
     results, errors = [], []
     for platform in platforms:
-        _, out = run_orpheus(["-ni", "search", platform, "track", query], timeout=180)
+        code, out = run_orpheus(["-ni", "search", platform, "track", query], timeout=180)
         results += parse_search(out)
-        errors += [l for l in out.splitlines() if l.startswith("Error searching") or "Exception" in l]
+        errors += error_lines(code, out)
     candidates = rank_candidates(query, results)
     return {"query": query, "best": candidates[0] if candidates else None,
             "candidates": candidates[:10], "errors": errors}
@@ -120,6 +132,10 @@ def self_test():
     assert all(c["id"] != "4" for c in ranked)  # unrelated song dropped
     assert quality_rank({"platform": "youtube", "details": ""}) == 2 and quality_rank({"platform": "qobuz", "details": ""}) == 5
     assert rank_candidates("nothing here", parse_search(sample)) == []
+    crash = "Traceback (most recent call last):\n  File x\nModuleNotFoundError: No module named 'requests'"
+    assert error_lines(1, crash) == ["Search failed (exit code 1): ModuleNotFoundError: No module named 'requests'"]
+    assert error_lines(0, "Error searching qobuz: no login")[0].startswith("Error searching") and len(error_lines(0, "Error searching qobuz: no login")) == 1
+    assert error_lines(0, "1. x |PLATFORM|a|") == []
     print("self-test ok")
 
 
