@@ -21,7 +21,7 @@ UninstallDisplayIcon={app}\icon.ico
 UninstallDisplayName={#MyAppName}
 
 OutputDir=..\..\dist
-OutputBaseFilename=DiscusDesktop-Setup-{#MyAppVersion}
+OutputBaseFilename=DiscusDownloader-Setup-{#MyAppVersion}
 SetupIconFile=..\..\icon.ico
 WizardImageFile=wizard_image.bmp
 WizardSmallImageFile=wizard_small_image.bmp
@@ -45,7 +45,7 @@ Name: "custom"; Description: "Custom installation"; Flags: iscustom
 
 [Components]
 
-Name: "main"; Description: "Discus Desktop Core (required)"; Types: full compact custom; Flags: fixed
+Name: "main"; Description: "Discus Downloader Core (required)"; Types: full compact custom; Flags: fixed
 
 Name: "ffmpeg"; Description: "FFmpeg (Included - Recommended for conversions)"; Types: full custom; Flags: fixed
 Name: "deno"; Description: "Deno (Required for YouTube module)"; Types: full custom; Flags: fixed

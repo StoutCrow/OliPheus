@@ -1,4 +1,4 @@
-"""Discus Desktop additions applied on top of OrpheusDL at runtime.
+"""Discus Downloader additions applied on top of OrpheusDL at runtime.
 
 apply() wraps get_track_info on services with thin metadata (YouTube, SoundCloud)
 and fills in title, artist, album, track number and date from
@@ -17,7 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-USER_AGENT = "DiscusDesktop/2.0.4 ( https://github.com/StoutCrow/OliPheus )"
+USER_AGENT = "DiscusDownloader/2.0.4 ( https://github.com/StoutCrow/OliPheus )"
 MB_URL = "https://musicbrainz.org/ws/2/recording?fmt=json&limit=5&query="
 # Not internetarchive: its items carry their own tags, and live recordings could be
 # matched to the studio version of the song.

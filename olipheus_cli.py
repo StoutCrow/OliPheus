@@ -1,4 +1,4 @@
-"""Run the OrpheusDL CLI (orpheus.py) with Discus Desktop patches applied.
+"""Run the OrpheusDL CLI (orpheus.py) with Discus Downloader patches applied.
 
 Usage: python olipheus_cli.py [orpheus.py arguments]
 Finds orpheus.py next to this file, or at the ORPHEUS_PY environment variable.

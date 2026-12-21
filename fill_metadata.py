@@ -61,7 +61,7 @@ def genre_key(g):
 
 
 def _get_json(url, rate_limited):
-    """GET JSON. MusicBrainz calls share Discus Desktop's 1-per-second limit. None on 404."""
+    """GET JSON. MusicBrainz calls share Discus Downloader's 1-per-second limit. None on 404."""
     if rate_limited:
         with oli._mb_lock:
             wait = 1.1 - (time.monotonic() - oli._mb_last[0])
