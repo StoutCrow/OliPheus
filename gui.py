@@ -600,7 +600,7 @@ def setup_crash_reporting():
                     else "Enable debug mode to persist crash details to a log file."
                 )
                 message = f"A fatal error occurred:\n\n{exc_value}\n\n{log_hint}\n\nPlease report this error."
-                title = "OliPheus Fatal Error"
+                title = "Discus Desktop Fatal Error"
                 ctypes.windll.user32.MessageBoxW(0, message, title, 0x10) # 0x10 = MB_ICONERROR
             except:
                 pass
@@ -7855,9 +7855,9 @@ def _import_orpheus_modules():
         try:
             import olipheus_patches
             olipheus_patches.apply()
-            print("[OliPheus] MusicBrainz metadata cleanup enabled.")
+            print("[Discus Desktop] MusicBrainz metadata cleanup enabled.")
         except Exception as _oli_e:
-            print(f"[OliPheus] Patches not applied: {_oli_e}")
+            print(f"[Discus Desktop] Patches not applied: {_oli_e}")
         
     except (ImportError, AttributeError) as e:
         print(f"ERROR: Failed to import Orpheus library components: {e}. Core functionality will be unavailable.")
@@ -13822,7 +13822,7 @@ def display_results(results):
                         res_id
                     )
                 else:
-                    # OliPheus: show the source-quality label in the column only; the stored
+                    # Discus Desktop: show the source-quality label in the column only; the stored
                     # 'additional' stays as the service gave it (other code parses it).
                     _label = result.get('source_quality')
                     _shown = additional_str if not _label or _label.lower() in additional_str.lower() else (f"{_label} / {additional_str}" if additional_str else _label)
@@ -14608,7 +14608,7 @@ _QUALITY_RANK = {"Hi-res": 3, "Lossless": 2, "Lossy": 1}
 
 
 def _source_quality_label(result):
-    """OliPheus: 'Hi-res', 'Lossless' or 'Lossy' from what the service reports; None when unknown."""
+    """Discus Desktop: 'Hi-res', 'Lossless' or 'Lossy' from what the service reports; None when unknown."""
     text = str(result.get('quality') or '').lower()
     if re.search(r"hi[\s_-]?res|24[\s-]?bit|\b24/|\b(88|96|176|192)(\.\d)?\s*k?hz|\bmax\b", text):
         return "Hi-res"
@@ -14624,7 +14624,7 @@ def _source_quality_label(result):
 def _sort_results_by_relevance(query, results):
     """Sort results list in place by relevance to query (best match first).
 
-    OliPheus: also labels each result's source quality, and among similarly relevant
+    Discus Desktop: also labels each result's source quality, and among similarly relevant
     results puts the best source first. Relevance still decides, so a lossless
     wrong song never beats the right lossy one.
     """
@@ -22422,7 +22422,7 @@ Unnecessary Lossless-to-Lossless""",
         version_number_label.pack(pady=(0, 10))
         credits_heading_label = customtkinter.CTkLabel(mid_inner, text="Credits", font=section_header_font, text_color=section_header_color)
         credits_heading_label.pack(pady=(0, 2))
-        credits_names_text = ("""OrfiDev (Project Lead)\nDniel97 (Current Lead Developer)\nCommunity developers (Modules)\nBas Curtiz (GUI), StoutCrow (OliPheus fork)""")
+        credits_names_text = ("""OrfiDev (Project Lead)\nDniel97 (Current Lead Developer)\nCommunity developers (Modules)\nBas Curtiz (GUI), StoutCrow (Discus Desktop fork)""")
         credits_names_label = customtkinter.CTkLabel(mid_inner, text=credits_names_text.strip(), justify="center")
         credits_names_label.pack(pady=(0, 0))
         mid_inner.place(relx=0.5, rely=0.5, anchor="center")

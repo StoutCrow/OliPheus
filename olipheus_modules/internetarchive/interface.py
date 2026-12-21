@@ -1,4 +1,4 @@
-"""OrpheusDL module for the Internet Archive (archive.org), part of OliPheus.
+"""OrpheusDL module for the Internet Archive (archive.org), part of Discus Desktop.
 
 Only curated free music is offered: Netlabels and Free Music Archive items with a
 Creative Commons licence, and the Live Music Archive (etree; bands that allow taping),
@@ -13,7 +13,7 @@ import requests
 
 from utils.models import *
 
-USER_AGENT = "OliPheus/2.0.4 ( https://github.com/StoutCrow/OliPheus )"
+USER_AGENT = "DiscusDesktop/2.0.4 ( https://github.com/StoutCrow/OliPheus )"
 # Only curated free-music collections. Open "community" uploads are excluded: there the uploader
 # picks the licence, and commercial albums show up marked Creative Commons. The Live Music Archive
 # (etree) holds bands that allow taping and trading; its stream_only items (e.g. Grateful Dead
@@ -54,7 +54,7 @@ def _collections(meta):
 
 
 def is_open(meta):
-    """True only for items OliPheus may download: see OPEN_FILTER (same rules, checked per item)."""
+    """True only for items Discus Desktop may download: see OPEN_FILTER (same rules, checked per item)."""
     cols = _collections(meta)
     if "stream_only" in cols:
         return False
@@ -141,7 +141,7 @@ class ModuleInterface:
                 raise self.module_controller.module_error(f"Internet Archive item not found: {identifier}")
             if not is_open(data["metadata"]):
                 raise self.module_controller.module_error(
-                    f"{identifier} is not in a free-music collection OliPheus trusts (Live Music Archive, "
+                    f"{identifier} is not in a free-music collection Discus Desktop trusts (Live Music Archive, "
                     "Netlabels or Free Music Archive with a Creative Commons licence), or is stream-only, so it is skipped.")
             if len(self._items) >= MAX_CACHED_ITEMS:
                 self._items.clear()  # live shows can have large metadata; keep a long GUI session's memory flat
