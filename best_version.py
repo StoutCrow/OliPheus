@@ -184,6 +184,7 @@ def rank_candidates(query, results, min_match=0.75):
 
 
 AUDIO_EXT = {".flac", ".mp3", ".m4a", ".opus", ".ogg", ".wav", ".aac", ".alac", ".webm", ".mp4"}
+SINGLE_SEARCH_TIMEOUT = 120  # when --platforms names the services: the caller chose to wait for them
 SEARCH_TIMEOUT = 60  # seconds per service, so one slow service cannot lose the rest
 
 
@@ -260,6 +261,7 @@ def find_best(query, platforms=("all",)):
         return {"query": query, "best": None, "candidates": [], "errors": [
             "orpheus.py not found: set ORPHEUS_PY, or put OrpheusDL beside this folder"]}
     skipped = []
+    timeout = SEARCH_TIMEOUT if list(platforms) == ["all"] else SINGLE_SEARCH_TIMEOUT
     if list(platforms) == ["all"]:
         platforms = installed_platforms() or ["all"]
         platforms = [p for p in platforms if p not in EXCLUDE_DEFAULT] or platforms
