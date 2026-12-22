@@ -268,7 +268,7 @@ def find_best(query, platforms=("all",)):
     from concurrent.futures import ThreadPoolExecutor
 
     def one(platform):
-        return platform, run_orpheus(["-ni", "search", platform, "track", query], timeout=SEARCH_TIMEOUT)
+        return platform, run_orpheus(["-ni", "search", platform, "track", query], timeout=timeout)
 
     results, errors, not_configured = [], [], []
     with ThreadPoolExecutor(max_workers=min(12, len(platforms))) as pool:
