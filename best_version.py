@@ -125,13 +125,12 @@ def title_adjust(query, result):
     for _, rx in _UPLOAD_RES:
         if rx.search(name) and not rx.search(query):
             adj -= 0.5
-    # Extra words in brackets or after a dash that the query did not ask for ("Motorbass Vice", "Extended").
-    extra = set()
-    for part in re.findall(r"[\(\[]([^\)\]]*)[\)\]]|\s[-\u2013]\s(.*)$", name):
-        for w in _words(" ".join(part)):
-            if not w.isdigit() and w not in HARMLESS_WORDS and w not in _words(query):
-                extra.add(w)
-    adj -= min(0.3 * len(extra), 1.5)
+    # Words in the title that the query did not ask for ("Motorbass Vice", "Harder Better Faster Stronger").
+    wanted = _words(query)
+    extra = {w for w in _words(name) if not w.isdigit() and w not in HARMLESS_WORDS and w not in wanted}
+    adj -= min(0.3 * len(extra), 2.0)
+    if re.search(r"\s/\s|\s&\s.*\s/\s", name) and "/" not in query:
+        adj -= 1.0  # "A / B": a medley or a double title
     if re.search(r"official (audio|track)|\(audio\)|\[audio\]", name, re.I):
         adj += 0.3
     elif re.search(r"video|visuali[sz]er|\bmv\b", name, re.I) and not re.search(r"video|visuali[sz]er", query, re.I):
@@ -202,7 +201,7 @@ def run_orpheus(args, timeout, stop_on=AUTH_RE):
 
 
 # Not music sources: lyrics-only services and the template module.
-EXCLUDE_DEFAULT = {"example", "musixmatch", "genius"}
+EXCLUDE_DEFAULT = {"example", "musixmatch", "genius", "lrclib"}
 
 
 def installed_platforms():
@@ -414,7 +413,9 @@ def self_test():
                        "3. Around the World (Extended Jam) |ARTIST|Daft Punk| |PLATFORM|qobuz| [8:00] |ID|4|\n"
                        "4. Around the World |ARTIST|Daft Punk| |PLATFORM|qobuz| [7:08] |ID|3|\n"
                        "5. Around the World (Remastered 2011) |ARTIST|Daft Punk| |PLATFORM|tidal| [7:08] |ID|5|")
+    mix += parse_search("1. Around the World / Harder, Better, Faster, Stronger |ARTIST|Daft Punk| |PLATFORM|tidal| [5:43] |ID|6|")
     rk = rank_candidates("Daft Punk - Around the World", mix)
+    assert [c["id"] for c in rk[:2]] != ["6", "3"] and {c["id"] for c in rk[:2]} == {"3", "5"}, [(c["id"], c["score"]) for c in rk]
     assert {c["id"] for c in rk[:2]} == {"3", "5"} and rk[2]["id"] == "4", [(c["id"], c["score"]) for c in rk]
     print("self-test ok")
 
