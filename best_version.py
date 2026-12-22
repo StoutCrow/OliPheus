@@ -163,6 +163,7 @@ AUDIO_EXT = {".flac", ".mp3", ".m4a", ".opus", ".ogg", ".wav", ".aac", ".alac", 
 SEARCH_TIMEOUT = 60  # seconds per service, so one slow service cannot lose the rest
 
 
+NOT_CONFIGURED_RE = re.compile(r"not configured in settings", re.I)
 AUTH_RE = re.compile(r"authentication is required|login (?:is )?required|not logged in|invalid (?:credentials|login)", re.I)
 
 
@@ -243,10 +244,13 @@ def find_best(query, platforms=("all",)):
     def one(platform):
         return platform, run_orpheus(["-ni", "search", platform, "track", query], timeout=SEARCH_TIMEOUT)
 
-    results, errors = [], []
+    results, errors, not_configured = [], [], []
     with ThreadPoolExecutor(max_workers=min(12, len(platforms))) as pool:
         for platform, (code, out) in pool.map(one, platforms):
             results += parse_search(out)
+            if NOT_CONFIGURED_RE.search(out):
+                not_configured.append(platform)  # nothing to fix here, so not an error
+                continue
             errors += error_lines(code, out, platform if len(platforms) > 1 else None)
             if AUTH_RE.search(out):
                 remember_login(platform, True)
@@ -261,7 +265,8 @@ def find_best(query, platforms=("all",)):
         shown += [c for c in [c for c in candidates if c["platform"] == platform][:2] if c not in shown]
     shown.sort(key=lambda c: candidates.index(c))
     return {"query": query, "best": candidates[0] if candidates else None,
-            "candidates": shown, "errors": errors, "needs_login": sorted(set(skipped))}
+            "candidates": shown, "errors": errors, "needs_login": sorted(set(skipped)),
+            "not_configured": sorted(set(not_configured))}
 
 
 def default_output_dir():
