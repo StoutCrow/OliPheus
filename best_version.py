@@ -160,7 +160,7 @@ def rank_candidates(query, results, min_match=0.75):
 
 
 AUDIO_EXT = {".flac", ".mp3", ".m4a", ".opus", ".ogg", ".wav", ".aac", ".alac", ".webm", ".mp4"}
-SEARCH_TIMEOUT = 90  # seconds per service, so one slow service cannot lose the rest
+SEARCH_TIMEOUT = 60  # seconds per service, so one slow service cannot lose the rest
 
 
 AUTH_RE = re.compile(r"authentication is required|login (?:is )?required|not logged in|invalid (?:credentials|login)", re.I)
@@ -169,7 +169,7 @@ AUTH_RE = re.compile(r"authentication is required|login (?:is )?required|not log
 def run_orpheus(args, timeout, stop_on=AUTH_RE):
     """(exit code, output). A timeout returns code -1 and a short message instead of raising.
     The run is stopped as soon as a line matches stop_on (a missing login is not going to fix itself)."""
-    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "OLIPHEUS_KEEP_LOSSY": "1"}
     if find_orpheus_py():
         env["ORPHEUS_PY"] = find_orpheus_py()  # olipheus_cli.py reads this
     proc = subprocess.Popen(
@@ -198,6 +198,10 @@ def run_orpheus(args, timeout, stop_on=AUTH_RE):
     proc.wait()
     t.join(2)
     return proc.returncode, "\n".join(lines).strip()
+
+
+# Not music sources: lyrics-only services and the template module.
+EXCLUDE_DEFAULT = {"example", "musixmatch", "genius"}
 
 
 def installed_platforms():
@@ -233,16 +237,14 @@ def find_best(query, platforms=("all",)):
     skipped = []
     if list(platforms) == ["all"]:
         platforms = installed_platforms() or ["all"]
-        failed = login_failed_platforms()  # explicit --platforms always searches
-        skipped = [p for p in platforms if p in failed]
-        platforms = [p for p in platforms if p not in failed] or platforms
+        platforms = [p for p in platforms if p not in EXCLUDE_DEFAULT] or platforms
     from concurrent.futures import ThreadPoolExecutor
 
     def one(platform):
         return platform, run_orpheus(["-ni", "search", platform, "track", query], timeout=SEARCH_TIMEOUT)
 
     results, errors = [], []
-    with ThreadPoolExecutor(max_workers=min(6, len(platforms))) as pool:
+    with ThreadPoolExecutor(max_workers=min(12, len(platforms))) as pool:
         for platform, (code, out) in pool.map(one, platforms):
             results += parse_search(out)
             errors += error_lines(code, out, platform if len(platforms) > 1 else None)
@@ -254,8 +256,12 @@ def find_best(query, platforms=("all",)):
     for c in candidates:
         c["needs_login"] = c["platform"] in failed_now
     candidates.sort(key=lambda c: c["needs_login"])  # stable: services that can download come first
+    shown = candidates[:8]
+    for platform in {c["platform"] for c in candidates}:  # every service shows its best two, even when others score higher
+        shown += [c for c in [c for c in candidates if c["platform"] == platform][:2] if c not in shown]
+    shown.sort(key=lambda c: candidates.index(c))
     return {"query": query, "best": candidates[0] if candidates else None,
-            "candidates": candidates[:10], "errors": errors, "needs_login": sorted(set(skipped))}
+            "candidates": shown, "errors": errors, "needs_login": sorted(set(skipped))}
 
 
 def default_output_dir():
@@ -281,7 +287,7 @@ def _audio_files(folder):
 
 
 STATE = os.path.join(HERE, "config", "best_version_state.json")
-LOGIN_MEMORY_S = 24 * 3600  # a service that refused our login is skipped (and ranked last) for a day
+LOGIN_MEMORY_S = 6 * 3600  # a service that refused our login is marked needs_login and ranked last for 6 hours
 
 
 def _state():
@@ -292,21 +298,10 @@ def _state():
         return {}
 
 
-def _login_changed_at():
-    """Newest modification time of the files that hold logins and settings (not opened)."""
-    times = []
-    for name in ("loginstorage.bin", "settings.json"):
-        try:
-            times.append(os.path.getmtime(os.path.join(HERE, "config", name)))
-        except OSError:
-            pass
-    return max(times, default=0)
-
-
 def login_failed_platforms():
-    """Services that refused our login in the last day, unless logins/settings changed since."""
-    now, changed = time.time(), _login_changed_at()
-    return {p for p, t in _state().get("login_failed", {}).items() if now - t < LOGIN_MEMORY_S and changed <= t}
+    """Services that refused our login in the last few hours. They are ranked last, never skipped."""
+    now = time.time()
+    return {p for p, t in _state().get("login_failed", {}).items() if now - t < LOGIN_MEMORY_S}
 
 
 def remember_login(platform, failed):
@@ -388,17 +383,21 @@ def self_test():
                          "2. Around the World |ARTIST|Daft Punk - Topic| |PLATFORM|youtube| [3:49] |ID|8|")
     assert rank_candidates("Daft Punk Around the World", apple)[0]["id"] == "8"  # remix on a better service loses
     import tempfile as _tf
-    global STATE, HERE
-    saved = (STATE, HERE)
+    global STATE
+    saved = STATE
     with _tf.TemporaryDirectory() as d:
-        HERE = d
         STATE = os.path.join(d, "config", "best_version_state.json")
         remember_login("qobuz", True)
         assert login_failed_platforms() == {"qobuz"}
-        open(os.path.join(d, "config", "loginstorage.bin"), "wb").write(b"x")  # user logged in afterwards
-        os.utime(os.path.join(d, "config", "loginstorage.bin"), (time.time() + 5, time.time() + 5))
+        remember_login("qobuz", False)
         assert login_failed_platforms() == set()
-    STATE, HERE = saved
+    STATE = saved
+    per = parse_search("\n".join(f"{i}. Around the World |ARTIST|Daft Punk| |PLATFORM|qobuz| [7:08] [FLAC] |ID|q{i}|" for i in range(1, 12))
+                       + "\n12. Around the World (Official Video) |ARTIST|Daft Punk| |PLATFORM|youtube| [3:49] |ID|y1|")
+    # find_best itself needs a real install; here check the selection rule on ranked data
+    ranked = rank_candidates("Daft Punk Around the World", per)
+    shown = ranked[:8] + [c for c in [c for c in ranked if c["platform"] == "youtube"][:2] if c not in ranked[:8]]
+    assert any(c["platform"] == "youtube" for c in shown)
     assert error_lines(-1, "Timed out after 90 s", "qobuz") == ["qobuz: Timed out after 90 s"]
     import tempfile
     with tempfile.TemporaryDirectory() as d:
