@@ -87,6 +87,9 @@ def match_score(query, result):
 
 
 def quality_rank(result):
+    if result.get("platform") in UPLOADER_PLATFORMS:
+        # "FLAC", "Hi-Res", "320" in an upload's title are the uploader's claim, not the stream's quality.
+        return SERVICE_RANK.get(result.get("platform", ""), 1)
     text = f'{result.get("name", "")} {result.get("details", "")}'
     for pattern, rank in LABEL_RANK:
         if pattern.search(text):
@@ -446,6 +449,9 @@ def self_test():
     g = rank_candidates("Gorillaz - Feel Good Inc.", gz)
     assert [c["id"] for c in g[:2]] == ["1", "3"], [(c["id"], c["score"]) for c in g]  # covers fall behind
     assert split_query("Daft Punk - Around the World") == ("Daft Punk", "Around the World") and split_query("Around")[0] is None
+    claim = parse_search("1. Feel Good Inc. Extreme Quality FLAC file |ARTIST|Random| |PLATFORM|youtube| [3:41] |ID|1|\n"
+                         "2. Feel Good Inc. (Official Video) |ARTIST|Gorillaz| |PLATFORM|youtube| [3:41] |ID|2|")
+    assert quality_rank(claim[0]) == 2 and rank_candidates("Gorillaz - Feel Good Inc.", claim)[0]["id"] == "2"
     print("self-test ok")
 
 
