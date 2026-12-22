@@ -112,10 +112,19 @@ def lookup(artist, title, duration_s):
     return rec
 
 
+_NOT_STUDIO = {"compilation", "live", "remix", "dj-mix", "mixtape/street", "demo", "soundtrack", "spokenword"}
+
+
 def _pick_release(rec):
-    releases = rec.get("releases") or []
-    official = [r for r in releases if r.get("status") == "Official"] or releases
-    return min(official, key=lambda r: r.get("date") or "9999") if official else None
+    """Earliest official studio album, single or EP. None when only compilations, live or remix releases
+    are known, so the album is left empty rather than wrong."""
+    def studio(r):
+        group = r.get("release-group") or {}
+        secondary = {str(t).lower() for t in group.get("secondary-types") or []}
+        primary = str(group.get("primary-type") or "").lower()
+        return r.get("status") == "Official" and not secondary & _NOT_STUDIO and primary in ("album", "single", "ep")
+    good = [r for r in rec.get("releases") or [] if studio(r)]
+    return min(good, key=lambda r: r.get("date") or "9999") if good else None
 
 
 def enrich(track_info):
@@ -263,7 +272,17 @@ def _wrap_conversion(cls):
         return
 
     def _convert_file_if_needed(self, file_path, track_info, d_print):
-        result = original(self, file_path, track_info, d_print)
+        import os
+        settings = (self.global_settings or {}).get("codec_conversion")
+        keep = os.environ.get("OLIPHEUS_KEEP_LOSSY") and isinstance(settings, dict)
+        if keep:  # best_version.py: never turn a lossy stream into a bigger lossless-looking file
+            had = settings.get("enable_undesirable_conversions")
+            settings["enable_undesirable_conversions"] = False
+        try:
+            result = original(self, file_path, track_info, d_print)
+        finally:
+            if keep:
+                settings["enable_undesirable_conversions"] = had
         conv = (self.global_settings or {}).get("codec_conversion", {}) or {}
         path = result[0]
         if conv.get(FLAC_16_KEY) and path and str(path).lower().endswith(".flac"):
@@ -514,6 +533,11 @@ if __name__ == "__main__":
     assert pick_youtube_audio([yt("mp4a.40.2", 129), yt("opus", 110)])["acodec"] == "opus"  # close: Opus wins
     assert pick_youtube_audio([{"vcodec": "avc1", "acodec": "mp4a", "abr": 999}]) is None
     assert youtube_best_audio_opts("aac") is None and youtube_best_audio_opts("mp3") is None  # lower tiers unchanged
+    rg = lambda sec, prim="Album": {"status": "Official", "release-group": {"primary-type": prim, "secondary-types": sec}}
+    comp = dict(rg(["Compilation"]), date="1996", title="Ultimix 4")
+    studio_ = dict(rg([]), date="1997", title="Homework")
+    assert _pick_release({"releases": [comp, studio_]})["title"] == "Homework"  # studio beats an earlier compilation
+    assert _pick_release({"releases": [comp]}) is None  # unsure: leave the album empty
     assert needs_cd_quality(24, 96000) and needs_cd_quality(24, 44100) and needs_cd_quality(16, 48000)
     assert not needs_cd_quality(16, 44100) and not needs_cd_quality(None, None)
 
