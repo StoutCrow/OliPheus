@@ -140,6 +140,28 @@ def title_adjust(query, result):
     return adj
 
 
+# Services where the artist field is often the uploader, so the artist may sit in the title instead.
+UPLOADER_PLATFORMS = {"youtube", "soundcloud", "internetarchive"}
+
+
+def split_query(query):
+    """"Artist - Title" -> (artist, title); (None, query) when there is no separator."""
+    parts = re.split(r"\s+[-\u2013\u2014:]\s+", query.strip(), maxsplit=1)
+    return (parts[0], parts[1]) if len(parts) == 2 and parts[0] and parts[1] else (None, query)
+
+
+def artist_adjust(query, result):
+    """-6 when the result is by someone else (covers, tributes); small bonus for the right artist."""
+    artist, _ = split_query(query)
+    wanted = _words(artist)
+    if not wanted:
+        return 0.0
+    cover = len(wanted & _words(result.get("artists"))) / len(wanted)
+    if cover < 0.5 and result.get("platform") in UPLOADER_PLATFORMS:
+        cover = len(wanted & _words(result.get("name"))) / len(wanted)  # "Artist - Title" uploads
+    return 0.3 if cover >= 0.5 else -6.0
+
+
 def rank_candidates(query, results, min_match=0.75):
     """Keep results that match the query, best quality first. Title and length break near-ties."""
     kept = []
@@ -154,7 +176,7 @@ def rank_candidates(query, results, min_match=0.75):
         q = quality_rank(r)
         d = duration_s(r)
         off = min(abs(d - typical) / typical, 1.0) if d and typical else 0.0
-        out.append({**r, "match": round(m, 2), "quality_rank": q, "score": round(q + m + title_adjust(query, r) - 0.5 * off, 3)})
+        out.append({**r, "match": round(m, 2), "quality_rank": q, "score": round(q + m + title_adjust(query, r) + artist_adjust(query, r) - 0.5 * off, 3)})
     return sorted(out, key=lambda c: c["score"], reverse=True)
 
 
@@ -162,7 +184,7 @@ AUDIO_EXT = {".flac", ".mp3", ".m4a", ".opus", ".ogg", ".wav", ".aac", ".alac", 
 SEARCH_TIMEOUT = 60  # seconds per service, so one slow service cannot lose the rest
 
 
-NOT_CONFIGURED_RE = re.compile(r"not configured in settings", re.I)
+NOT_CONFIGURED_RE = re.compile(r"not (?:been )?configured|no settings for|missing from settings", re.I)
 AUTH_RE = re.compile(r"authentication is required|login (?:is )?required|not logged in|invalid (?:credentials|login)", re.I)
 
 
@@ -417,6 +439,13 @@ def self_test():
     rk = rank_candidates("Daft Punk - Around the World", mix)
     assert [c["id"] for c in rk[:2]] != ["6", "3"] and {c["id"] for c in rk[:2]} == {"3", "5"}, [(c["id"], c["score"]) for c in rk]
     assert {c["id"] for c in rk[:2]} == {"3", "5"} and rk[2]["id"] == "4", [(c["id"], c["score"]) for c in rk]
+    gz = parse_search("1. Feel Good Inc. |ARTIST|Gorillaz, De La Soul| |PLATFORM|applemusic| [3:41] |ID|1|\n"
+                      "2. Feel Good Inc. |ARTIST|LAV8| |PLATFORM|tidal| [3:41] [Hi-Res] |ID|2|\n"
+                      "3. Gorillaz - Feel Good Inc. |ARTIST|Some Uploader| |PLATFORM|youtube| [3:41] |ID|3|\n"
+                      "4. Feel Good Inc. |ARTIST|Dorian Electra| |PLATFORM|deezer| [3:20] |ID|4|")
+    g = rank_candidates("Gorillaz - Feel Good Inc.", gz)
+    assert [c["id"] for c in g[:2]] == ["1", "3"], [(c["id"], c["score"]) for c in g]  # covers fall behind
+    assert split_query("Daft Punk - Around the World") == ("Daft Punk", "Around the World") and split_query("Around")[0] is None
     print("self-test ok")
 
 
